@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/shirouzu/FastCopy",
+  "commit": "72655443c775af09a69cc2fd2aa6a602b4d987c9",
+  "license": "GPL-3.0-only",
+  "archive": "fastcopy-upstream.zip",
+  "archiveSha256": "E4D1CC0B42B98190FCC536ECD05CC36B179B2AACE90FC7950786BB2BDA7B3BB7",
+  "upstreamModified": false,
+  "camGlue": "native/fastcopy",
+  "distribution": "separate-process helper; complete corresponding helper source included"
+}

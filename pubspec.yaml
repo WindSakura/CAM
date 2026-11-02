@@ -1,0 +1,29 @@
+name: guizhen_cam
+description: "Guizhen CAM: local media ingest and verified archive for Windows."
+publish_to: 'none'
+version: 2.2.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  crypto: ^3.0.8
+  exif: ^3.3.0
+  ffi: ^2.2.0
+  file_selector: ^1.1.0
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  path: ^1.9.1
+  window_manager: ^0.5.1
+
+dev_dependencies:
+  integration_test:
+    sdk: flutter
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
