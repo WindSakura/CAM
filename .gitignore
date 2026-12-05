@@ -1,0 +1,13 @@
+# Build outputs
+.gradle/
+.kotlin/
+build/
+dist-dev/
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+
+# Logs & OS junk
+*.log
+.DS_Store
+Thumbs.db

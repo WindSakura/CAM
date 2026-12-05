@@ -1,0 +1,15 @@
+{
+  "name": "cam-tauri",
+  "version": "4.0.0-poc",
+  "private": true,
+  "scripts": {
+    "tauri": "tauri",
+    "dev:ui": ".\\gradlew.bat wasmJsBrowserDevelopmentRun",
+    "build:ui": ".\\gradlew.bat wasmJsBrowserDistribution",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

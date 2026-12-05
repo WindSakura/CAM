@@ -1,0 +1,256 @@
+package cam
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextField
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.window.WindowDialog
+
+@Composable
+fun Workspace(c: CamController) {
+    Column(Modifier.fillMaxSize()) {
+        SourcePanel(c)
+        Spacer(Modifier.height(12.dp))
+        ImportJourney(c.readiness)
+        Spacer(Modifier.height(12.dp))
+        BoxWithConstraints(Modifier.weight(1f)) {
+            if (maxWidth >= 900.dp) {
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    BatchPanel(c, Modifier.weight(1f).fillMaxHeight())
+                    ScrollColumn(Modifier.width(370.dp).fillMaxHeight()) {
+                        ImportPanel(c)
+                        PreviewPanel(c)
+                    }
+                }
+            } else {
+                ScrollColumn(Modifier.fillMaxSize()) {
+                    BatchPanel(c, Modifier.fillMaxWidth().height(340.dp))
+                    ImportPanel(c)
+                    PreviewPanel(c)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourcePanel(c: CamController) {
+    val state = c.state
+    val source = state.source
+    var draft by remember(source) { mutableStateOf(source) }
+    val drives = state.drives
+    Panel(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(43.dp).background(LocalCamColors.current.selected, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                CamIcon("card", Modifier.size(24.dp))
+            }
+            Spacer(Modifier.width(13.dp))
+            Column(Modifier.weight(1f)) {
+                Text("素材来源", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Label(
+                    if (state.scanned) "${state.files.size} 个素材  ·  ${bytes(state.files.sumOf { it.size })}"
+                    else "存储卡、移动硬盘、本地文件夹或网络共享"
+                )
+            }
+            Badge(when {
+                c.operation == "scan" -> "扫描中"
+                state.scanned -> "已扫描"
+                else -> "待选择"
+            })
+            Spacer(Modifier.width(10.dp))
+            Action("刷新设备", enabled = c.ready && !c.busy) { c.refreshDrives() }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f).testTag("source-path"),
+                singleLine = true,
+                enabled = c.ready && !c.busy,
+                label = if (c.isMacOs) "/Volumes/存储卡 或 本地文件夹路径" else "文件夹路径或 \\\\服务器\\共享",
+                useLabelAsPlaceholder = true,
+                cornerRadius = 12.dp,
+                insideMargin = DpSize(13.dp, 11.dp),
+                textStyle = COUITheme.textStyles.bodyM.copy(fontSize = 13.sp),
+            )
+            Action("扫描", enabled = c.ready && !c.busy && draft.isNotBlank()) { c.scan(draft) }
+            if (drives.isNotEmpty()) {
+                Box(Modifier.width(210.dp)) {
+                    Choice(
+                        title = "已连接的存储设备",
+                        summary = "选择存储卡或磁盘",
+                        options = drives.map {
+                            it.path to "${it.path}  ${it.label}  ${if (it.removable) "· 可移动" else if (it.network) "· 网络" else ""}"
+                        },
+                        selected = source,
+                        enabled = !c.busy && c.ready,
+                        onSelect = c::scan,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchPanel(c: CamController, modifier: Modifier) {
+    val sourceFiles = c.state.files
+    val allowed = c.settings.categories
+    val files = remember(sourceFiles, allowed) { sourceFiles.filter { it.category in allowed } }
+    MediaBrowser(
+        files = files,
+        batches = c.state.batches,
+        selected = c.state.selectedIds.toSet(),
+        scanned = c.state.scanned,
+        scanning = c.operation == "scan",
+        enabled = c.ready && !c.busy && !c.closing,
+        source = c.state.source,
+        warnings = c.state.scanWarnings,
+        reduceMotion = c.reduceMotion,
+        totalSourceCount = sourceFiles.size,
+        modifier = modifier,
+        onSelect = c::select,
+    )
+}
+
+@Composable
+fun ImportPanel(c: CamController) {
+    val enabled = c.ready && !c.transferring && c.operation != "scan" && !c.closing
+    val s = c.settings
+    Panel(Modifier.fillMaxWidth()) {
+        SectionTitle("导入配置")
+        Spacer(Modifier.height(17.dp))
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Field("目标素材库", s.destination, enabled, Modifier.weight(1f)) { dest -> c.updateSettings { it.copy(destination = dest) } }
+            Action("选择", enabled) { c.chooseDirectory { dest -> c.updateSettings { it.copy(destination = dest) } } }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Field("项目名称", s.project, enabled, Modifier.weight(1f)) { v -> c.updateSettings { it.copy(project = v) } }
+            Field("设备名称", s.device, enabled, Modifier.weight(1f)) { v -> c.updateSettings { it.copy(device = v) } }
+        }
+        Spacer(Modifier.height(16.dp))
+        Choice(
+            "批次间隔",
+            listOf("30" to "30 分钟", "60" to "60 分钟", "90" to "90 分钟", "120" to "120 分钟", "240" to "240 分钟"),
+            s.gapMinutes.toString(),
+            enabled = enabled,
+        ) { v -> c.updateSettings { it.copy(gapMinutes = v.toInt()) } }
+        Spacer(Modifier.height(14.dp))
+        Label("需要导入的类别")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val selected = s.categories
+            categories.keys.take(2).forEach { key ->
+                Column(Modifier.weight(1f)) {
+                    CheckRow(categories.getValue(key), if (key in selected) ToggleableState.On else ToggleableState.Off, enabled) {
+                        val next = if (key in selected) selected - key else selected + key
+                        c.updateSettings { it.copy(categories = next) }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val selected = s.categories
+            categories.keys.drop(2).forEach { key ->
+                Column(Modifier.weight(1f)) {
+                    CheckRow(categories.getValue(key), if (key in selected) ToggleableState.On else ToggleableState.Off, enabled) {
+                        val next = if (key in selected) selected - key else selected + key
+                        c.updateSettings { it.copy(categories = next) }
+                    }
+                }
+            }
+        }
+        RuleLine()
+        Label(allCopyModes[s.copyMode] ?: "CAM 标准复制")
+        Spacer(Modifier.height(5.dp))
+        val plan = c.plan?.takeUnless { c.settingsDirty || c.operation == "scan" || c.operation == "plan" }
+        Label("已选 ${c.state.selectedCount} 个  ·  ${bytes(c.state.selectedBytes)}")
+        Label("目标可用空间：${if (plan?.freeBytes == null) "待预览" else bytes(plan.freeBytes)}")
+        Spacer(Modifier.height(9.dp))
+        Label("复制后逐文件校验 SHA-256；来源文件保留。")
+    }
+}
+
+@Composable
+fun PreviewPanel(c: CamController) {
+    val plan = c.plan?.takeUnless { c.settingsDirty || c.operation == "scan" || c.operation == "plan" }
+    var showAll by remember { mutableStateOf(false) }
+    val entries = plan?.entries ?: emptyList()
+    LaunchedEffect(plan) { if (plan == null) showAll = false }
+    Panel(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { SectionTitle("目标路径预览") }
+            if (entries.isNotEmpty()) Action("全部路径") { showAll = true }
+        }
+        Spacer(Modifier.height(13.dp))
+        if (plan == null) {
+            Label(if (c.settingsDirty || c.operation == "plan") "正在更新预览…" else "选择素材并填写目标、项目、设备后生成真实路径。")
+        } else {
+            PathText(plan.root)
+            Spacer(Modifier.height(12.dp))
+            val tree = remember(plan.id) { previewTree(entries.take(12).map { it.relative }) }
+            tree.forEach { node ->
+                Row(Modifier.padding(start = (node.depth.coerceAtMost(5) * 12).dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CamIcon(if (node.folder) "folder" else "file", Modifier.size(15.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text(node.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (entries.size > 12) {
+                Spacer(Modifier.height(9.dp))
+                Label("预览前 12 个文件，共 ${entries.size} 个；点击“全部路径”查看完整路径。")
+            }
+            plan.warnings.forEach { Spacer(Modifier.height(8.dp)); Label(it, color = LocalCamColors.current.danger) }
+        }
+    }
+    WindowDialog(
+        show = showAll,
+        title = "完整目标路径",
+        summary = "${entries.size} 个文件",
+        onDismissRequest = { showAll = false },
+    ) {
+        Column {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 450.dp)) {
+                items(entries) { entry ->
+                    Column(Modifier.padding(vertical = 10.dp)) {
+                        Text(entry.relative, fontSize = 13.sp)
+                        PathText("来源：${entry.source}")
+                        PathText("目标：${entry.destination}", maxLines = 4)
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Action("关闭", modifier = Modifier.fillMaxWidth()) { showAll = false }
+        }
+    }
+}
+
+data class TreeLine(val name: String, val depth: Int, val folder: Boolean)
+
+fun previewTree(paths: List<String>): List<TreeLine> {
+    val seen = mutableSetOf<String>()
+    val result = mutableListOf<TreeLine>()
+    paths.sorted().forEach { path ->
+        val parts = path.split('\\', '/')
+        parts.forEachIndexed { depth, name ->
+            val key = parts.take(depth + 1).joinToString("/")
+            if (seen.add(key)) result.add(TreeLine(name, depth, depth < parts.lastIndex))
+        }
+    }
+    return result
+}

@@ -1,0 +1,214 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub const APP_VERSION: &str = "4.0.0";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveRules {
+    #[serde(default = "default_mode")]
+    pub mode: String,
+    #[serde(default = "default_layers")]
+    pub layers: Vec<String>,
+    #[serde(default = "default_true")]
+    pub separate_photos: bool,
+    #[serde(default = "default_true")]
+    pub separate_sidecars: bool,
+    #[serde(default)]
+    pub rename_lrf: bool,
+    #[serde(default)]
+    pub filename: String,
+}
+
+impl Default for ArchiveRules {
+    fn default() -> Self {
+        Self {
+            mode: default_mode(),
+            layers: default_layers(),
+            separate_photos: true,
+            separate_sidecars: true,
+            rename_lrf: false,
+            filename: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    #[serde(default)]
+    pub destination: String,
+    #[serde(default)]
+    pub project: String,
+    #[serde(default)]
+    pub device: String,
+    #[serde(default = "default_gap")]
+    pub gap_minutes: i32,
+    #[serde(default = "default_categories")]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub rules: ArchiveRules,
+    #[serde(default = "default_true")]
+    pub sound: bool,
+    #[serde(default)]
+    pub bindings: BTreeMap<String, String>,
+    #[serde(default = "default_copy_mode")]
+    pub copy_mode: String,
+    #[serde(default)]
+    pub external_fast_copy_path: String,
+    #[serde(default = "default_theme_mode")]
+    pub theme_mode: String,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            destination: String::new(),
+            project: String::new(),
+            device: String::new(),
+            gap_minutes: 90,
+            categories: default_categories(),
+            rules: ArchiveRules::default(),
+            sound: true,
+            bindings: BTreeMap::new(),
+            copy_mode: default_copy_mode(),
+            external_fast_copy_path: String::new(),
+            theme_mode: default_theme_mode(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaFile {
+    pub id: String,
+    pub source: String,
+    pub relative: String,
+    pub name: String,
+    pub size: u64,
+    pub captured_ms: i64,
+    pub date: String,
+    pub date_source: String,
+    pub date_label: String,
+    pub category: String,
+    pub model: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaBatch {
+    pub id: String,
+    pub date: String,
+    pub start: String,
+    pub end: String,
+    pub bytes: u64,
+    pub ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveInfo {
+    pub path: String,
+    pub label: String,
+    pub serial: String,
+    pub removable: bool,
+    pub network: bool,
+    pub free: Option<u64>,
+    pub total: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanEntry {
+    pub id: String,
+    pub source: String,
+    pub destination: String,
+    pub relative: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchivePlan {
+    pub id: String,
+    pub root: String,
+    pub free_bytes: Option<u64>,
+    pub total_bytes: u64,
+    pub warnings: Vec<String>,
+    pub entries: Vec<PlanEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportEntry {
+    pub source: String,
+    pub destination: String,
+    pub size: u64,
+    pub status: String,
+    pub sha256: String,
+    pub error: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportReport {
+    pub id: String,
+    pub status: String,
+    pub started: String,
+    pub finished: String,
+    pub root: String,
+    pub engine: String,
+    pub manifest_path: String,
+    pub entries: Vec<ReportEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferActivity {
+    pub kind: String,
+    pub label: String,
+    pub current: String,
+    pub index: usize,
+    pub count: usize,
+    pub file_bytes: u64,
+    pub file_total: u64,
+    pub done_bytes: u64,
+    pub total_bytes: u64,
+    pub speed: f64,
+    pub progress: f64,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineState {
+    pub version: String,
+    pub protocol: i32,
+    pub os: String,
+    pub data_directory: String,
+    pub settings: AppSettings,
+    pub source: String,
+    pub operation: String,
+    pub cancel_requested: bool,
+    pub error: Option<String>,
+    pub scanned: bool,
+    pub scan_warnings: Vec<String>,
+    pub files: Vec<MediaFile>,
+    pub selected_ids: Vec<String>,
+    pub selected_count: usize,
+    pub selected_bytes: u64,
+    pub batches: Vec<MediaBatch>,
+    pub drives: Vec<DriveInfo>,
+    pub plan: Option<ArchivePlan>,
+    pub report: Option<ImportReport>,
+    pub history: Vec<ImportReport>,
+    pub logs: Vec<String>,
+}
+
+fn default_mode() -> String { "organized".into() }
+fn default_layers() -> Vec<String> { vec!["project".into(), "device".into(), "date".into()] }
+fn default_true() -> bool { true }
+fn default_gap() -> i32 { 90 }
+fn default_categories() -> Vec<String> { vec!["photo".into(), "video".into(), "proxy".into(), "sidecar".into()] }
+fn default_copy_mode() -> String { "dart".into() }
+fn default_theme_mode() -> String { "system".into() }
