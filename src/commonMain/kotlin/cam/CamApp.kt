@@ -65,7 +65,7 @@ fun CamApp(controller: CamController) {
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(titles[controller.page], fontSize = 29.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
+                    Text(titles[controller.page], fontSize = 29.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = p.ink)
                     Spacer(Modifier.height(6.dp))
                     Label(summaries[controller.page])
                 }

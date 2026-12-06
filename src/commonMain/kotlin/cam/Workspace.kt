@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextField
+import io.github.suqi8.coui.kmp.basic.TextFieldMode
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.window.WindowDialog
 
@@ -82,20 +83,20 @@ private fun SourcePanel(c: CamController) {
                 modifier = Modifier.weight(1f).testTag("source-path"),
                 singleLine = true,
                 enabled = c.ready && !c.busy,
+                backgroundMode = TextFieldMode.Rectangle,
                 label = if (c.isMacOs) "/Volumes/存储卡 或 本地文件夹路径" else "文件夹路径或 \\\\服务器\\共享",
                 useLabelAsPlaceholder = true,
                 cornerRadius = 12.dp,
                 insideMargin = DpSize(13.dp, 11.dp),
-                textStyle = COUITheme.textStyles.bodyM.copy(fontSize = 13.sp),
+                textStyle = COUITheme.textStyles.bodyM.copy(fontSize = 13.sp, color = LocalCamColors.current.ink),
             )
             Action("扫描", enabled = c.ready && !c.busy && draft.isNotBlank()) { c.scan(draft) }
             if (drives.isNotEmpty()) {
-                Box(Modifier.width(210.dp)) {
+                Box(Modifier.width(280.dp)) {
                     Choice(
-                        title = "已连接的存储设备",
-                        summary = "选择存储卡或磁盘",
+                        title = "存储设备",
                         options = drives.map {
-                            it.path to "${it.path}  ${it.label}  ${if (it.removable) "· 可移动" else if (it.network) "· 网络" else ""}"
+                            it.path to "${it.path} ${it.label}".trim()
                         },
                         selected = source,
                         enabled = !c.busy && c.ready,

@@ -16,6 +16,7 @@ import cam.resources.misans_medium
 import cam.resources.misans_regular
 import cam.resources.misans_semibold
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.theme.LocalContentColor
 import io.github.suqi8.coui.kmp.theme.TextStyles
 import io.github.suqi8.coui.kmp.theme.darkColorScheme
 import io.github.suqi8.coui.kmp.theme.defaultTextStyles
@@ -101,13 +102,16 @@ fun CamTheme(mode: String, content: @Composable () -> Unit) {
                 onAccent = scheme.onPrimary,
                 selected = scheme.primary.copy(alpha = if (dark) 0.22f else 0.12f),
                 line = scheme.divider,
-                field = scheme.secondaryContainer,
+                field = if (dark) Color(0xFF2C2C2E) else Color(0xFFF2F3F5),
                 success = scheme.success,
                 danger = scheme.error,
                 dark = dark,
             )
         }
-        CompositionLocalProvider(LocalCamColors provides semantic) {
+        CompositionLocalProvider(
+            LocalCamColors provides semantic,
+            LocalContentColor provides semantic.ink,
+        ) {
             content()
         }
     }

@@ -170,6 +170,7 @@ fun TransferDock(state: TransferDockState, reduceMotion: Boolean, onAction: (Doc
                                 fontSize = 14.sp,
                                 lineHeight = 22.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                color = p.ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

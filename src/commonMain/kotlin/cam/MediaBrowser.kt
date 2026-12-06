@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.Checkbox
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextField
+import io.github.suqi8.coui.kmp.basic.TextFieldMode
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 enum class MediaView { All, Selected, Unselected }
@@ -112,12 +113,13 @@ fun MediaBrowser(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth().testTag("media-search"),
+                backgroundMode = TextFieldMode.Rectangle,
                 label = "搜索文件名或路径",
                 useLabelAsPlaceholder = true,
                 singleLine = true,
                 cornerRadius = 12.dp,
                 insideMargin = DpSize(12.dp, 9.dp),
-                textStyle = COUITheme.textStyles.bodyM.copy(fontSize = 13.sp),
+                textStyle = COUITheme.textStyles.bodyM.copy(fontSize = 13.sp, color = LocalCamColors.current.ink),
             )
             Spacer(Modifier.height(10.dp))
             Row(

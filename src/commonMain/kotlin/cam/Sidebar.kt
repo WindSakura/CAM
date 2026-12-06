@@ -39,7 +39,7 @@ fun CamSidebar(selectedPage: Int, reduceMotion: Boolean, onPageSelected: (Int) -
                 CamIcon("card", Modifier.size(23.dp), p.onAccent)
             }
             Spacer(Modifier.width(11.dp))
-            Text("CAM", fontSize = 24.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+            Text("CAM", fontSize = 24.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, color = p.ink)
         }
         val items = listOf("import" to "素材导入", "structure" to "存储结构", "log" to "传输记录", "settings" to "软件设置")
         Column(Modifier.selectableGroup()) {

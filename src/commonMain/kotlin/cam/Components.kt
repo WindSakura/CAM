@@ -2,17 +2,13 @@ package cam
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -27,8 +23,10 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.*
+import io.github.suqi8.coui.kmp.preference.CheckboxPreference
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.preference.WindowDropdownPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.window.WindowDialog
 
 @Composable
 fun CamIcon(name: String, modifier: Modifier = Modifier.size(22.dp), color: Color = LocalCamColors.current.accent) {
@@ -80,7 +78,7 @@ fun Label(text: String, modifier: Modifier = Modifier, color: Color = LocalCamCo
 
 @Composable
 fun SectionTitle(title: String, summary: String? = null) {
-    Text(title, fontSize = 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+    Text(title, fontSize = 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = LocalCamColors.current.ink)
     if (summary != null) { Spacer(Modifier.height(4.dp)); Label(summary) }
 }
 
@@ -97,26 +95,21 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
 
 @Composable
 fun Action(text: String, enabled: Boolean = true, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Button(
+    TextButton(
+        text = text,
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
         cornerRadius = 12.dp,
         minHeight = 40.dp,
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-        colors = if (primary) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-    ) {
-        Text(
-            text = text,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (primary) LocalCamColors.current.onAccent else LocalCamColors.current.ink,
-        )
-    }
+        colors = if (primary) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+    )
 }
 
 @Composable
 fun Field(label: String, value: String, enabled: Boolean = true, modifier: Modifier = Modifier, onValueChange: (String) -> Unit) {
+    val p = LocalCamColors.current
     Column(modifier) {
         Label(label)
         Spacer(Modifier.height(7.dp))
@@ -126,9 +119,10 @@ fun Field(label: String, value: String, enabled: Boolean = true, modifier: Modif
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().testTag("field:$label"),
             singleLine = true,
+            backgroundMode = TextFieldMode.Rectangle,
             insideMargin = DpSize(13.dp, 11.dp),
             cornerRadius = 12.dp,
-            textStyle = COUITheme.textStyles.bodyM.copy(fontSize = 13.sp),
+            textStyle = COUITheme.textStyles.bodyM.copy(fontSize = 13.sp, color = p.ink),
         )
     }
 }
@@ -143,87 +137,54 @@ fun Choice(
     onSelect: (String) -> Unit,
 ) {
     val p = LocalCamColors.current
-    var open by remember { mutableStateOf(false) }
-    val currentLabel = summary ?: options.firstOrNull { it.first == selected }?.second.orEmpty()
-    Row(
+    val items = options.map { it.second }
+    val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(p.field)
-            .clickable(enabled = enabled && options.isNotEmpty()) { open = true }
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .background(p.field, RoundedCornerShape(14.dp)),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = p.ink)
-            if (currentLabel.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                Label(currentLabel)
-            }
-        }
-        CamIcon("chevron", Modifier.size(16.dp), p.muted)
-    }
-    WindowDialog(
-        show = open,
-        title = title,
-        onDismissRequest = { open = false },
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(options) { (key, label) ->
-                    val active = key == selected
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) p.selected else p.field)
-                            .clickable {
-                                open = false
-                                onSelect(key)
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            label,
-                            modifier = Modifier.weight(1f),
-                            fontSize = 13.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (active) p.accent else p.ink,
-                        )
-                        if (active) CamIcon("check", Modifier.size(16.dp), p.accent)
-                    }
-                }
-            }
-            Action("取消", modifier = Modifier.fillMaxWidth()) { open = false }
-        }
+        WindowDropdownPreference(
+            items = items,
+            selectedIndex = selectedIndex,
+            title = title,
+            summary = summary,
+            enabled = enabled && options.isNotEmpty(),
+            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            onSelectedIndexChange = { idx ->
+                options.getOrNull(idx)?.first?.let(onSelect)
+            },
+        )
     }
 }
 
 @Composable
 fun ToggleRow(title: String, summary: String? = null, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 18.dp)) {
-            Text(title, fontSize = 14.sp)
-            if (summary != null) { Spacer(Modifier.height(3.dp)); Label(summary) }
-        }
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
-    }
+    SwitchPreference(
+        title = title,
+        summary = summary,
+        checked = checked,
+        onCheckedChange = onChange,
+        enabled = enabled,
+        insideMargin = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
+    )
 }
 
 @Composable
 fun CheckRow(text: String, state: ToggleableState, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(state = state, onClick = onClick, enabled = enabled)
-        Spacer(Modifier.width(10.dp))
-        Text(text, fontSize = 13.sp)
-    }
+    CheckboxPreference(
+        title = text,
+        checked = state == ToggleableState.On,
+        onCheckedChange = { onClick() },
+        enabled = enabled,
+        insideMargin = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+    )
 }
 
 @Composable
 fun RuleLine() {
     Spacer(Modifier.height(8.dp))
-    Box(Modifier.fillMaxWidth().height(1.dp).background(LocalCamColors.current.line))
+    HorizontalDivider(color = LocalCamColors.current.line)
     Spacer(Modifier.height(8.dp))
 }
 
@@ -243,7 +204,7 @@ fun Badge(text: String, color: Color = LocalCamColors.current.accent) {
         text,
         color = color,
         fontSize = 11.sp,
-        modifier = Modifier.background(color.copy(alpha = 0.12f), RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 4.dp),
+        modifier = Modifier.background(color.copy(alpha = 0.14f), RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 4.dp),
     )
 }
 
@@ -255,7 +216,7 @@ fun EmptyContent(title: String, summary: String, icon: String = "card") {
             CamIcon(icon, Modifier.size(26.dp))
         }
         Spacer(Modifier.height(14.dp))
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = p.ink)
         Spacer(Modifier.height(8.dp))
         Label(summary, Modifier.widthIn(max = 340.dp))
     }
