@@ -46,14 +46,13 @@ pub fn classify(relative: &Path) -> Option<&'static str> {
     None
 }
 
-/// Matches full path segments PRIVATE/M4ROOT/THMBNL case-insensitively.
+/// Matches full path segments PRIVATE/M4ROOT/THMBNL case-insensitively across both `/` and `\`.
 pub fn is_ignored_thumbnail_dir(path: &Path) -> bool {
-    let segments: Vec<String> = path
-        .components()
-        .filter_map(|c| match c {
-            Component::Normal(s) => Some(s.to_string_lossy().to_ascii_uppercase()),
-            _ => None,
-        })
+    let raw = path.to_string_lossy();
+    let segments: Vec<String> = raw
+        .split(|c| c == '/' || c == '\\')
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_ascii_uppercase())
         .collect();
     segments.windows(3).any(|w| w[0] == "PRIVATE" && w[1] == "M4ROOT" && w[2] == "THMBNL")
 }
