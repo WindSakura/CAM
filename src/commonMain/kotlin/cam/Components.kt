@@ -5,11 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -17,16 +18,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.*
-import io.github.suqi8.coui.kmp.preference.CheckboxPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.preference.WindowDropdownPreference
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.theme.COUIRoundCorner
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 @Composable
@@ -75,11 +77,11 @@ fun CamIcon(name: String, modifier: Modifier = Modifier.size(22.dp), color: Colo
 
 @Composable
 fun Label(text: String, modifier: Modifier = Modifier, color: Color = LocalCamColors.current.muted) =
-    Text(text, modifier, color = color, fontSize = 12.sp, lineHeight = 18.sp)
+    Text(text, modifier, color = color, style = COUITheme.textStyles.description)
 
 @Composable
 fun SectionTitle(title: String, summary: String? = null) {
-    Text(title, fontSize = 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = LocalCamColors.current.ink)
+    Text(title, style = COUITheme.textStyles.headlineXS, color = LocalCamColors.current.ink)
     if (summary != null) { Spacer(Modifier.height(4.dp)); Label(summary) }
 }
 
@@ -87,22 +89,22 @@ fun SectionTitle(title: String, summary: String? = null) {
 fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = modifier,
-        cornerRadius = 18.dp,
+        cornerRadius = CardDefaults.CornerRadius,
         insideMargin = PaddingValues(16.dp),
-        colors = CardDefaults.defaultColors(color = LocalCamColors.current.panel),
+        colors = CardDefaults.defaultColors(color = COUITheme.colorScheme.cardBackground),
         content = content,
     )
 }
 
 @Composable
 fun camTextFieldColors(): TextFieldColors {
-    val p = LocalCamColors.current
+    val scheme = COUITheme.colorScheme
     return TextFieldDefaults.textFieldColors(
-        labelColor = p.muted,
-        borderColor = p.accent,
-        unfocusedBorderColor = if (p.dark) Color(0xFF3E3F44) else Color(0xFFD0D4DC),
-        disabledBorderColor = if (p.dark) Color(0xFF2B2C30) else Color(0xFFE5E7EB),
-        disabledTextColor = p.muted,
+        labelColor = scheme.labelSecondary,
+        borderColor = scheme.primary,
+        unfocusedBorderColor = scheme.outline,
+        disabledBorderColor = scheme.disabledTextFieldBorder,
+        disabledTextColor = scheme.disabledNeutral,
     )
 }
 
@@ -115,20 +117,20 @@ fun Action(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val p = LocalCamColors.current
+    val scheme = COUITheme.colorScheme
     val colors = if (primary) {
         ButtonDefaults.textButtonColorsPrimary(
-            color = p.accent,
-            disabledColor = if (p.dark) Color(0xFF1F2B3D) else Color(0xFFD6E4FF),
-            textColor = p.onAccent,
-            disabledTextColor = if (p.dark) Color(0xFF8FAAD1) else Color(0xFF5D7BB0),
+            color = scheme.primary,
+            disabledColor = scheme.containerTheme,
+            textColor = scheme.onPrimary,
+            disabledTextColor = scheme.labelTheme,
         )
     } else {
         ButtonDefaults.textButtonColors(
-            color = if (p.dark) Color(0xFF2B2C30) else Color(0xFFEDEEF2),
-            disabledColor = if (p.dark) Color(0xFF202124) else Color(0xFFF3F4F6),
-            textColor = p.ink,
-            disabledTextColor = p.muted.copy(alpha = 0.65f),
+            color = scheme.secondaryButton,
+            disabledColor = scheme.disabledSecondaryButton,
+            textColor = scheme.labelPrimary,
+            disabledTextColor = scheme.disabledOnSecondaryButton,
         )
     }
     TextButton(
@@ -136,13 +138,12 @@ fun Action(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        cornerRadius = if (compact) 9.dp else 11.dp,
-        minWidth = if (compact) 54.dp else 76.dp,
-        minHeight = if (compact) 32.dp else 40.dp,
-        insideMargin = if (compact) PaddingValues(horizontal = 12.dp, vertical = 5.dp)
+        cornerRadius = if (compact) ButtonDefaults.CornerRadiusSmall else COUIRoundCorner.M,
+        minWidth = if (compact) ButtonDefaults.MinWidthSmall else 76.dp,
+        minHeight = if (compact) ButtonDefaults.MinHeightSmall else 40.dp,
+        insideMargin = if (compact) ButtonDefaults.InsideMarginSmall
         else PaddingValues(horizontal = 16.dp, vertical = 9.dp),
-        textStyle = if (compact) COUITheme.textStyles.buttonM.copy(fontSize = 12.sp)
-        else COUITheme.textStyles.buttonM.copy(fontSize = 13.sp),
+        textStyle = if (compact) ButtonDefaults.textStyleSmall() else COUITheme.textStyles.buttonM,
         colors = colors,
     )
 }
@@ -156,7 +157,6 @@ fun Field(
     placeholder: String = "",
     onValueChange: (String) -> Unit,
 ) {
-    val p = LocalCamColors.current
     Column(modifier) {
         Label(label)
         Spacer(Modifier.height(6.dp))
@@ -171,9 +171,9 @@ fun Field(
             backgroundMode = TextFieldMode.Rectangle,
             minHeight = 40.dp,
             insideMargin = DpSize(12.dp, 8.dp),
-            cornerRadius = 11.dp,
+            cornerRadius = COUIRoundCorner.M,
             colors = camTextFieldColors(),
-            textStyle = COUITheme.textStyles.bodyM.copy(fontSize = 13.sp, color = p.ink),
+            textStyle = COUITheme.textStyles.bodyS.copy(color = COUITheme.colorScheme.labelPrimary),
         )
     }
 }
@@ -187,17 +187,18 @@ fun Choice(
     summary: String? = null,
     onSelect: (String) -> Unit,
 ) {
-    val p = LocalCamColors.current
+    val scheme = COUITheme.colorScheme
     val items = options.map { it.second }
     val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    val shape = RoundedCornerShape(11.dp)
-    val borderColor = if (p.dark) Color(0xFF36373C) else Color(0xFFE0E3EA)
+    val shape = SquircleShape(COUIRoundCorner.M)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 40.dp)
-            .background(p.field, shape)
-            .border(1.dp, borderColor, shape),
+            .heightIn(min = 40.dp, max = if (summary == null) 40.dp else Dp.Unspecified)
+            .clip(shape)
+            .background(scheme.container8, shape)
+            .border(1.dp, scheme.outline, shape),
+        contentAlignment = Alignment.Center,
     ) {
         WindowDropdownPreference(
             items = items,
@@ -205,7 +206,7 @@ fun Choice(
             title = title,
             summary = summary,
             enabled = enabled && options.isNotEmpty(),
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             onSelectedIndexChange = { idx ->
                 options.getOrNull(idx)?.first?.let(onSelect)
             },
@@ -226,20 +227,30 @@ fun ToggleRow(title: String, summary: String? = null, checked: Boolean, enabled:
 }
 
 @Composable
-fun CheckRow(text: String, state: ToggleableState, enabled: Boolean = true, onClick: () -> Unit) {
-    CheckboxPreference(
-        title = text,
-        checked = state == ToggleableState.On,
-        onCheckedChange = { onClick() },
-        enabled = enabled,
-        insideMargin = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-    )
+fun CheckRow(text: String, state: ToggleableState, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val scheme = COUITheme.colorScheme
+    val shape = SquircleShape(COUIRoundCorner.S)
+    Row(
+        modifier.fillMaxWidth()
+            .clip(shape)
+            .triStateToggleable(state, enabled = enabled, role = Role.Checkbox, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(state, onClick = null, enabled = enabled)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = text,
+            style = COUITheme.textStyles.bodyS,
+            color = if (enabled) scheme.labelPrimary else scheme.disabledNeutral,
+        )
+    }
 }
 
 @Composable
 fun RuleLine() {
     Spacer(Modifier.height(8.dp))
-    HorizontalDivider(color = LocalCamColors.current.line)
+    HorizontalDivider(color = COUITheme.colorScheme.divider)
     Spacer(Modifier.height(8.dp))
 }
 
@@ -255,28 +266,50 @@ fun ScrollColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope
 
 @Composable
 fun Badge(text: String, color: Color = LocalCamColors.current.accent) {
-    Text(
-        text,
-        color = color,
-        fontSize = 11.sp,
-        modifier = Modifier.background(color.copy(alpha = 0.14f), RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 4.dp),
+    val scheme = COUITheme.colorScheme
+    val container = when (color) {
+        scheme.success -> scheme.containerGreen
+        scheme.error -> scheme.containerRed
+        else -> scheme.containerTheme
+    }
+    TagView(
+        text = text,
+        colors = TagViewDefaults.tagViewColors(
+            containerColor = container,
+            contentColor = color,
+        ),
     )
 }
 
 @Composable
 fun EmptyContent(title: String, summary: String, icon: String = "card") {
-    val p = LocalCamColors.current
-    Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(52.dp).background(p.field, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
-            CamIcon(icon, Modifier.size(26.dp))
-        }
-        Spacer(Modifier.height(14.dp))
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = p.ink)
-        Spacer(Modifier.height(8.dp))
-        Label(summary, Modifier.widthIn(max = 340.dp))
-    }
+    val scheme = COUITheme.colorScheme
+    EmptyState(
+        title = title,
+        subtitle = summary,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        sizeType = EmptyStateSizeType.Small,
+        illustrationWidth = 52.dp,
+        illustrationHeight = 52.dp,
+        colors = EmptyStateDefaults.emptyStateColors(),
+        illustration = {
+            Box(
+                Modifier.size(52.dp).background(scheme.container8, SquircleShape(COUIRoundCorner.L)),
+                contentAlignment = Alignment.Center,
+            ) {
+                CamIcon(icon, Modifier.size(26.dp))
+            }
+        },
+    )
 }
 
 @Composable
 fun PathText(text: String, modifier: Modifier = Modifier, maxLines: Int = 2) =
-    Text(text, modifier, fontSize = 12.sp, color = LocalCamColors.current.muted, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    Text(
+        text = text,
+        modifier = modifier,
+        style = COUITheme.textStyles.description,
+        color = COUITheme.colorScheme.labelSecondary,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )

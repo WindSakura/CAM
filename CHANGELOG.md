@@ -1,5 +1,18 @@
 # 更新记录
 
+## 4.2.0 · 2026-12-13
+
+- **前端全面遵循 COUI 2.1.0 规范重构**：
+  - 全站颜色 100% 切换至 `COUITheme.colorScheme` 语义 Token（零硬编码色值），所有圆角统一采用 COUI 连续曲率超椭圆 `SquircleShape(COUIRoundCorner.*)`，文字全面对齐 `COUITheme.textStyles` 排版阶梯并补全 MiSans `description`/`tag` 字体映射。
+  - 手写控件全面替换为 COUI 原生组件：错误横幅改为 `TopTips`、状态标签改为 `TagView`、筛选胶囊改为原生计数 `Chip`、空状态改为 `EmptyState`、分组标题改为 `SmallTitle`，搜索与路径输入框启用原生一键清除按钮，紧凑按钮对齐 `ButtonDefaults` 小号规范。
+  - 修复批次列表顶部滚动裁字、右侧类别选项字号层级倒挂与底部栏深色配色/禁用态对比度；新增 150ms 搜索防抖、扫描实时计数/进度显示、导入完成四步勾选态与预览警告折叠上限。
+  - 升级 Compose Multiplatform 至 `1.13.0` 并关闭 Web 远程字体回退下载，拆出独立 `index.css`，配合严格 CSP 零外联报错；新增前端 `commonTest` 单元测试。
+- **后端引擎可靠性、性能与安全性全面加固**：
+  - **接通设备记忆**：扫描完成自动刷新本机存储设备列表并按非网络卷序列号自动匹配并填充绑定设备名（热插拔读卡器无需手动刷新）。
+  - **消除重复 IPC 传输**：同步命令不再同时返回并重复广播全量 `EngineState`，将大素材库交互时的序列化与反序列化负载减半。
+  - **导入复制与防覆盖优化**：同名文件预检先比对文件大小再算 SHA-256（避免大视频冲突白算双哈希），跨文件复用复制/校验缓冲区，导入后尽力保留源文件修改时间，并用 RAII 守卫确保暂存文件异常自动清理。
+  - **健壮性与安全加固**：防 `Mutex` 中毒、后台任务及并发扫描 `catch_unwind` 兜底、重试后自动恢复完整预览；配置/历史/清单改用跨平台原子写入；规划时规范化符号链接与 `..` 路径防源目标重叠；启用严格最小 CSP 并移除 `walkdir`/`tokio` 无用依赖；清理未接线的 FastCopy 空壳设置项。
+
 ## 4.1.1 · 2026-12-12
 
 - **修复扫描与导入闪退（Critical）**：将 `start_scan` 与 `start_import` 中的 `tokio::task::spawn_blocking` 替换为 `tauri::async_runtime::spawn_blocking`，解决在同步 Tauri 命令（WebView2 FFI 回调线程）缺少 Tokio runtime 上下文时触发 `0xc0000409` 立即闪退的问题。

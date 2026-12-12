@@ -10,24 +10,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.Checkbox
+import io.github.suqi8.coui.kmp.basic.Chip
+import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextField
 import io.github.suqi8.coui.kmp.basic.TextFieldMode
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.theme.COUIRoundCorner
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import kotlinx.coroutines.delay
 
 enum class MediaView { All, Selected, Unselected }
 
@@ -118,6 +118,14 @@ fun MediaBrowser(
     onSelect: (List<String>, Boolean) -> Unit,
 ) {
     var query by remember(source) { mutableStateOf("") }
+    var debouncedQuery by remember(source) { mutableStateOf("") }
+    val pendingQuery = query
+    LaunchedEffect(source, pendingQuery) {
+        if (pendingQuery.isNotBlank()) {
+            delay(150)
+            if (query == pendingQuery) debouncedQuery = pendingQuery
+        }
+    }
     var view by remember(source) { mutableStateOf(MediaView.All) }
     val list = rememberLazyListState()
     val fileMap = remember(files) { files.associateBy { it.id } }
@@ -133,8 +141,8 @@ fun MediaBrowser(
         }
         count to total
     }
-    val visible = remember(indexed, selected, query, view) {
-        filterIndexedMedia(indexed, selected, query, view)
+    val visible = remember(indexed, selected, debouncedQuery, view) {
+        filterIndexedMedia(indexed, selected, debouncedQuery, view)
     }
     val visibleIds = remember(visible) { visible.map { it.id } }
     val visibleSet = remember(visibleIds) { visibleIds.toHashSet() }
@@ -171,8 +179,8 @@ fun MediaBrowser(
             VisibleDateGroup(date, dateIds, dateBatches)
         }
     }
-    val narrowed = query.isNotBlank() || view != MediaView.All
-    LaunchedEffect(query, view) { list.requestScrollToItem(0) }
+    val narrowed = debouncedQuery.isNotBlank() || view != MediaView.All
+    LaunchedEffect(source, debouncedQuery, view) { list.requestScrollToItem(0) }
     Panel(modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -197,42 +205,56 @@ fun MediaBrowser(
         if (files.isNotEmpty()) {
             TextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = {
+                    query = it
+                    if (it.isBlank()) debouncedQuery = ""
+                },
                 modifier = Modifier.fillMaxWidth().testTag("media-search"),
                 backgroundMode = TextFieldMode.Rectangle,
                 minHeight = 38.dp,
                 label = "搜索文件名或路径",
                 useLabelAsPlaceholder = true,
+                showClearButton = true,
                 singleLine = true,
-                cornerRadius = 11.dp,
+                cornerRadius = COUIRoundCorner.M,
                 insideMargin = DpSize(12.dp, 7.dp),
                 colors = camTextFieldColors(),
-                textStyle = COUITheme.textStyles.bodyM.copy(fontSize = 13.sp, color = LocalCamColors.current.ink),
+                textStyle = COUITheme.textStyles.bodyS.copy(color = COUITheme.colorScheme.labelPrimary),
             )
             Spacer(Modifier.height(8.dp))
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(
                     Triple(MediaView.All, "全部", files.size),
                     Triple(MediaView.Selected, "已选", selectedCount),
                     Triple(MediaView.Unselected, "未选", files.size - selectedCount),
                 ).forEach { (mode, title, count) ->
-                    MediaFilter("$title $count", mode == view, Modifier.testTag("media-view:$mode")) { view = mode }
+                    Chip(
+                        selected = mode == view,
+                        onClick = { view = mode },
+                        label = title,
+                        count = count.toString(),
+                        modifier = Modifier.testTag("media-view:$mode"),
+                    )
                 }
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Label("显示 ${visible.size} / ${files.size} 个", Modifier.weight(1f))
-                if (narrowed) {
+                if (query.isNotBlank() || narrowed) {
                     Text(
                         "清除筛选",
-                        fontSize = 12.sp,
-                        color = LocalCamColors.current.accent,
+                        style = COUITheme.textStyles.description,
+                        color = COUITheme.colorScheme.primary,
                         modifier = Modifier.testTag("clear-media-filter")
-                            .clickable { query = ""; view = MediaView.All }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .clickable {
+                                query = ""
+                                debouncedQuery = ""
+                                view = MediaView.All
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
             }
@@ -259,10 +281,12 @@ fun MediaBrowser(
                 },
             )
         } else {
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = LocalCamColors.current.line.copy(alpha = 0.65f))
             LazyColumn(
                 state = list,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = pageEdgeClearance),
+                contentPadding = PaddingValues(top = 8.dp, bottom = pageEdgeClearance),
             ) {
                 groups.forEach { group ->
                     val dateIds = group.dateIds
@@ -271,7 +295,7 @@ fun MediaBrowser(
                         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(dateState, onClick = { onSelect(dateIds, dateState != ToggleableState.On) }, enabled = enabled)
                             Spacer(Modifier.width(10.dp))
-                            Text(group.date, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(group.date, style = COUITheme.textStyles.bodyL, color = COUITheme.colorScheme.labelPrimary)
                             Spacer(Modifier.weight(1f))
                             Label("${dateIds.size} 个显示项")
                         }
@@ -291,19 +315,6 @@ fun MediaBrowser(
 }
 
 @Composable
-private fun MediaFilter(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val p = LocalCamColors.current
-    Text(
-        label,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        color = if (selected) p.accent else p.muted,
-        modifier = modifier.background(if (selected) p.selected else p.field, RoundedCornerShape(10.dp))
-            .selectable(selected, role = Role.Tab, onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
-    )
-}
-
-@Composable
 private fun MediaBatchRow(
     batch: MediaBatch,
     ids: List<String>,
@@ -317,16 +328,18 @@ private fun MediaBatchRow(
     var expanded by remember(batch.id) { mutableStateOf(false) }
     var limit by remember(batch.id, ids) { mutableIntStateOf(80) }
     val batchState = remember(ids, selected) { selectionState(ids, selected) }
-    val p = LocalCamColors.current
+    val scheme = COUITheme.colorScheme
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).background(p.field, RoundedCornerShape(12.dp))
-            .animateContentSize(tween(if (reduceMotion) 0 else 150)).padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            .background(scheme.container8, SquircleShape(COUIRoundCorner.M))
+            .animateContentSize(tween(if (reduceMotion) 0 else 150))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(batchState, onClick = { onSelect(ids, batchState != ToggleableState.On) }, enabled = enabled)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f).clickable { expanded = !expanded }) {
-                Text("${batch.start} – ${batch.end}", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text("${batch.start} – ${batch.end}", style = COUITheme.textStyles.bodyS, color = scheme.labelPrimary)
                 Label("${ids.size} 个素材  ·  ${bytes(batchBytes)}")
             }
             Action(if (expanded) "收起" else "查看", compact = true) { expanded = !expanded }
@@ -335,7 +348,7 @@ private fun MediaBatchRow(
             Spacer(Modifier.height(8.dp))
             ids.take(limit).forEach { id ->
                 val file = fileMap[id] ?: return@forEach
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         if (id in selected) ToggleableState.On else ToggleableState.Off,
                         modifier = Modifier.testTag("media-check:$id"),
@@ -344,12 +357,12 @@ private fun MediaBatchRow(
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(file.relative, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(file.relative, style = COUITheme.textStyles.bodyXS, color = scheme.labelPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Label("${file.dateLabel}  ·  ${categories[file.category] ?: file.category}  ·  ${bytes(file.size)}")
                     }
                 }
             }
-            if (ids.size > limit) Action("继续显示 ${minOf(80, ids.size - limit)} 个") { limit += 80 }
+            if (ids.size > limit) Action("继续显示 ${minOf(80, ids.size - limit)} 个", compact = true) { limit += 80 }
         }
     }
 }

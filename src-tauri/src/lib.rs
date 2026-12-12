@@ -9,28 +9,27 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command]
-fn cam_initialize(app: AppHandle, service: State<'_, CamService>) -> EngineState {
-    service.initialize(&app)
+fn cam_initialize(service: State<'_, CamService>) -> EngineState {
+    service.initialize()
 }
 
 #[tauri::command]
-fn cam_refresh_drives(app: AppHandle, service: State<'_, CamService>) -> EngineState {
-    service.refresh_drives(&app)
+fn cam_refresh_drives(service: State<'_, CamService>) -> EngineState {
+    service.refresh_drives()
 }
 
 #[tauri::command]
-fn cam_settings(app: AppHandle, service: State<'_, CamService>, settings: AppSettings) -> EngineState {
-    service.update_settings(&app, settings)
+fn cam_settings(service: State<'_, CamService>, settings: AppSettings) -> EngineState {
+    service.update_settings(settings)
 }
 
 #[tauri::command]
 fn cam_select(
-    app: AppHandle,
     service: State<'_, CamService>,
     ids: Vec<String>,
     checked: bool,
 ) -> EngineState {
-    service.select(&app, ids, checked)
+    service.select(ids, checked)
 }
 
 #[tauri::command]

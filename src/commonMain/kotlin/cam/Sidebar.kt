@@ -15,7 +15,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -25,21 +24,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.theme.COUIRoundCorner
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 @Composable
 fun CamSidebar(selectedPage: Int, reduceMotion: Boolean, onPageSelected: (Int) -> Unit) {
     val p = LocalCamColors.current
     Column(Modifier.width(196.dp).fillMaxHeight().padding(18.dp)) {
-        Row(Modifier.padding(start = 8.dp, top = 16.dp, bottom = 38.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(35.dp).background(p.accent, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                CamIcon("card", Modifier.size(23.dp), p.onAccent)
+        Row(Modifier.padding(start = 8.dp, top = 16.dp, bottom = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).background(p.accent, SquircleShape(COUIRoundCorner.M)), contentAlignment = Alignment.Center) {
+                CamIcon("card", Modifier.size(22.dp), p.onAccent)
             }
             Spacer(Modifier.width(11.dp))
-            Text("CAM", fontSize = 24.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, color = p.ink)
+            Text("CAM", style = COUITheme.textStyles.headlineM, color = p.ink)
         }
         val items = listOf("import" to "素材导入", "structure" to "存储结构", "log" to "传输记录", "settings" to "软件设置")
         Column(Modifier.selectableGroup()) {
@@ -82,25 +82,26 @@ private fun NavigationItem(index: Int, icon: String, title: String, selected: Bo
         targetValue = when { pressed -> 0.10f; focused -> 0.06f; hovered -> 0.04f; else -> 0f },
         animationSpec = tween(if (reduceMotion) 0 else 100), label = "navigation-feedback-$index",
     )
-    val shape = RoundedCornerShape(14.dp)
+    val scheme = COUITheme.colorScheme
+    val shape = SquircleShape(COUIRoundCorner.L)
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("nav:$index")
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("nav:$index")
             .clip(shape).background(background)
             .selectable(
                 selected = selected, role = Role.Tab, interactionSource = interaction,
                 indication = null, onClick = onClick,
             )
-            .border(1.dp, if (focused) p.accent else Color.Transparent, shape),
+            .border(1.dp, if (focused) scheme.focusOutline else Color.Transparent, shape),
     ) {
-        Box(Modifier.matchParentSize().background(p.ink.copy(alpha = overlayAlpha)))
+        Box(Modifier.matchParentSize().background(scheme.labelPrimary.copy(alpha = overlayAlpha)))
         Box(
-            Modifier.align(Alignment.CenterStart).width(indicatorWidth).height(22.dp)
-                .background(p.accent, RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)),
+            Modifier.align(Alignment.CenterStart).width(indicatorWidth).height(20.dp)
+                .background(scheme.primary, SquircleShape(COUIRoundCorner.XS)),
         )
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             CamIcon(icon, color = iconColor)
             Spacer(Modifier.width(12.dp))
-            Text(title, fontSize = 14.sp, lineHeight = 22.sp, color = textColor, fontWeight = FontWeight.Medium)
+            Text(title, style = COUITheme.textStyles.bodyM, color = textColor)
         }
     }
 }

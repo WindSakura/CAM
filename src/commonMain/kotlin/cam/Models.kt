@@ -199,6 +199,4 @@ val allCopyModes = linkedMapOf(
     "embeddedFastCopy" to "内置 FastCopy 核心",
 )
 
-fun availableCopyModes(os: String): Map<String, String> =
-    if (os.equals("windows", ignoreCase = true)) allCopyModes
-    else linkedMapOf("dart" to "CAM 标准复制")
+val availableCopyModes = mapOf("dart" to allCopyModes.getValue("dart"))

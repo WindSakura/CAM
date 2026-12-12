@@ -5,20 +5,19 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.FloatingToolbar
 import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.theme.COUIRoundCorner
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 enum class DockAction { Import, Cancel, Retry, OpenTarget }
 enum class DockTone { Neutral, Success, Warning }
@@ -50,7 +49,9 @@ fun transferDockState(
 ): TransferDockState {
     val operation = state.operation
     val busy = operation.isNotEmpty()
+    val scanning = operation == "scan"
     val transferring = operation == "import"
+    val scanActivity = activity?.takeIf { scanning && it.count > 0 }
     val report = state.report?.takeIf { !busy && !settingsDirty && !closing }
     val records = report?.entries.orEmpty()
     val retryable = records.any { it.status == "failed" || it.status == "cancelled" }
@@ -59,7 +60,7 @@ fun transferDockState(
     val count = state.selectedCount
     val title = when {
         closing -> "正在停止任务并保存设置"
-        operation == "scan" -> "正在扫描素材"
+        scanning -> "正在扫描素材"
         operation == "plan" || settingsDirty -> "正在更新目录预览"
         operation == "devices" -> "正在读取存储设备"
         transferring -> if (cancelRequested) "正在取消任务" else activity?.label?.ifEmpty { null } ?: "正在准备导入"
@@ -77,12 +78,20 @@ fun transferDockState(
             "跳过 ${records.count { it.status == "skipped" }}   " +
             "失败 ${records.count { it.status == "failed" }}   " +
             "取消 ${records.count { it.status == "cancelled" }}"
-        operation == "scan" -> "扫描完成后可选择拍摄日期和批次"
+        scanActivity != null -> {
+            val scanned = if (scanActivity.index > 0) {
+                "已解析 ${scanActivity.index} / ${scanActivity.count} 个素材"
+            } else {
+                "已发现 ${scanActivity.count} 个素材"
+            }
+            if (scanActivity.current.isBlank()) scanned else "$scanned · ${scanActivity.current}"
+        }
+        scanning -> "扫描完成后可选择拍摄日期和批次"
         readiness != null -> readiness.summary
         count > 0 -> "已选 $count 个文件 · ${bytes(state.selectedBytes)}"
         else -> "来源始终保留 · 同名文件不静默覆盖"
     }
-    val cancellable = operation == "scan" || transferring
+    val cancellable = scanning || transferring
     val fileTotal = activity?.fileTotal ?: 0L
     val fileBytes = activity?.fileBytes ?: 0L
     return TransferDockState(
@@ -111,7 +120,8 @@ fun transferDockState(
             else -> DockTone.Neutral
         },
         showProgress = busy,
-        progress = if (transferring && activity != null) activity.progress.toFloat().coerceIn(0f, 1f) else null,
+        progress = activity?.takeIf { transferring || (scanActivity?.index ?: 0) > 0 }
+            ?.progress?.toFloat()?.coerceIn(0f, 1f),
         fileProgress = if (transferring && fileTotal > 0L) (fileBytes.toDouble() / fileTotal).toFloat().coerceIn(0f, 1f) else null,
         fileDetail = if (transferring && activity != null) "当前文件 ${bytes(fileBytes)} / ${bytes(fileTotal)}" else null,
         totalDetail = if (transferring && activity != null) "总体 ${bytes(activity.doneBytes)} / ${bytes(activity.totalBytes)}" else null,
@@ -138,20 +148,21 @@ fun TransferDock(c: CamController) {
 @Composable
 fun TransferDock(state: TransferDockState, reduceMotion: Boolean, onAction: (DockAction) -> Unit) {
     val p = LocalCamColors.current
-    val statusColor = when (state.tone) {
-        DockTone.Success -> p.success
-        DockTone.Warning -> p.danger
-        DockTone.Neutral -> p.accent
+    val scheme = COUITheme.colorScheme
+    val (statusColor, statusBg) = when (state.tone) {
+        DockTone.Success -> scheme.success to scheme.containerGreen
+        DockTone.Warning -> scheme.error to scheme.containerRed
+        DockTone.Neutral -> scheme.primary to scheme.containerTheme
     }
-    val dockShape = RoundedCornerShape(18.dp)
-    val dockBorder = if (p.dark) Color(0xFF2E3035) else Color(0xFFE3E6ED)
+    val dockRadius = COUIRoundCorner.XL
+    val dockShape = SquircleShape(dockRadius)
     FloatingToolbar(
         modifier = Modifier.fillMaxWidth()
-            .border(1.dp, dockBorder, dockShape)
+            .border(1.dp, scheme.outline, dockShape)
             .testTag("transfer-dock"),
         materialEffect = false,
-        color = p.panel,
-        cornerRadius = 18.dp,
+        color = scheme.cardBackground,
+        cornerRadius = dockRadius,
         shadowElevation = if (p.dark) 0.dp else 3.dp,
         showDivider = false,
         outSidePadding = PaddingValues(0.dp),
@@ -165,7 +176,7 @@ fun TransferDock(state: TransferDockState, reduceMotion: Boolean, onAction: (Doc
                 Column {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            Modifier.size(36.dp).background(statusColor.copy(alpha = 0.14f), RoundedCornerShape(11.dp)),
+                            Modifier.size(36.dp).background(statusBg, SquircleShape(COUIRoundCorner.M)),
                             contentAlignment = Alignment.Center,
                         ) {
                             CamIcon(if (state.tone == DockTone.Success) "check" else "clock", color = statusColor)
@@ -174,10 +185,8 @@ fun TransferDock(state: TransferDockState, reduceMotion: Boolean, onAction: (Doc
                         Column(Modifier.weight(1f)) {
                             Text(
                                 state.title,
-                                fontSize = 14.sp,
-                                lineHeight = 22.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = p.ink,
+                                style = COUITheme.textStyles.bodyM,
+                                color = scheme.labelPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

@@ -33,25 +33,32 @@ data class CamColors(
     val onAccent: Color,
     val selected: Color,
     val line: Color,
+    val outline: Color,
     val field: Color,
     val success: Color,
+    val successContainer: Color,
     val danger: Color,
+    val dangerContainer: Color,
     val dark: Boolean,
 )
 
 val LocalCamColors = staticCompositionLocalOf {
+    val light = lightColorScheme()
     CamColors(
-        canvas = Color(0xFFF7F7F7),
-        panel = Color.White,
-        ink = Color(0xFF1A1A1A),
-        muted = Color(0xFF666666),
-        accent = Color(0xFF0A59F7),
-        onAccent = Color.White,
-        selected = Color(0xFFE8F0FE),
-        line = Color(0xFFE5E5E5),
-        field = Color(0xFFF2F2F2),
-        success = Color(0xFF2E7D32),
-        danger = Color(0xFFD32F2F),
+        canvas = light.backgroundWithCard,
+        panel = light.cardBackground,
+        ink = light.labelPrimary,
+        muted = light.labelSecondary,
+        accent = light.primary,
+        onAccent = light.onPrimary,
+        selected = light.containerTheme,
+        line = light.divider,
+        outline = light.outline,
+        field = light.container8,
+        success = light.success,
+        successContainer = light.containerGreen,
+        danger = light.error,
+        dangerContainer = light.containerRed,
         dark = false,
     )
 }
@@ -74,7 +81,9 @@ private fun TextStyles.withFont(font: FontFamily): TextStyles = defaultTextStyle
     buttonL = buttonL.copy(fontFamily = font, fontSynthesis = FontSynthesis.None),
     buttonM = buttonM.copy(fontFamily = font, fontSynthesis = FontSynthesis.None),
     buttonS = buttonS.copy(fontFamily = font, fontSynthesis = FontSynthesis.None),
+    description = description.copy(fontFamily = font, fontSynthesis = FontSynthesis.None),
     caption = caption.copy(fontFamily = font, fontSynthesis = FontSynthesis.None),
+    tag = tag.copy(fontFamily = font, fontSynthesis = FontSynthesis.None),
 )
 
 @Composable
@@ -100,11 +109,14 @@ fun CamTheme(mode: String, content: @Composable () -> Unit) {
                 muted = scheme.labelSecondary,
                 accent = scheme.primary,
                 onAccent = scheme.onPrimary,
-                selected = scheme.primary.copy(alpha = if (dark) 0.22f else 0.12f),
+                selected = scheme.containerTheme,
                 line = scheme.divider,
-                field = if (dark) Color(0xFF2C2C2E) else Color(0xFFF2F3F5),
+                outline = scheme.outline,
+                field = scheme.container8,
                 success = scheme.success,
+                successContainer = scheme.containerGreen,
                 danger = scheme.error,
+                dangerContainer = scheme.containerRed,
                 dark = dark,
             )
         }

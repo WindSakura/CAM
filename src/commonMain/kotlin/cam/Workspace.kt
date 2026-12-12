@@ -4,20 +4,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.SmallTitle
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextField
 import io.github.suqi8.coui.kmp.basic.TextFieldMode
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.theme.COUIRoundCorner
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.window.WindowDialog
 
@@ -56,12 +56,12 @@ private fun SourcePanel(c: CamController) {
     val drives = state.drives
     Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).background(LocalCamColors.current.selected, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(36.dp).background(COUITheme.colorScheme.containerTheme, SquircleShape(COUIRoundCorner.M)), contentAlignment = Alignment.Center) {
                 CamIcon("card", Modifier.size(20.dp))
             }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                Text("素材来源", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text("素材来源", style = COUITheme.textStyles.bodyM, color = COUITheme.colorScheme.labelPrimary)
                 val totalSourceBytes = remember(state.files) { state.files.sumOf { it.size } }
                 Label(
                     if (state.scanned) "${state.files.size} 个素材  ·  ${bytes(totalSourceBytes)}"
@@ -88,10 +88,11 @@ private fun SourcePanel(c: CamController) {
                 minHeight = 40.dp,
                 label = if (c.isMacOs) "/Volumes/存储卡 或 本地文件夹路径" else "文件夹路径或 \\\\服务器\\共享",
                 useLabelAsPlaceholder = true,
-                cornerRadius = 11.dp,
+                showClearButton = true,
+                cornerRadius = COUIRoundCorner.M,
                 insideMargin = DpSize(12.dp, 8.dp),
                 colors = camTextFieldColors(),
-                textStyle = COUITheme.textStyles.bodyM.copy(fontSize = 13.sp, color = LocalCamColors.current.ink),
+                textStyle = COUITheme.textStyles.bodyS.copy(color = COUITheme.colorScheme.labelPrimary),
             )
             Action("扫描", enabled = c.ready && !c.busy && draft.isNotBlank()) { c.scan(draft) }
             if (drives.isNotEmpty()) {
@@ -179,32 +180,23 @@ fun ImportPanel(c: CamController) {
             s.gapMinutes.toString(),
             enabled = enabled,
         ) { v -> c.updateSettings { it.copy(gapMinutes = v.toInt()) } }
-        Spacer(Modifier.height(10.dp))
-        Label("需要导入的类别")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val selected = s.categories
-            categories.keys.take(2).forEach { key ->
-                Column(Modifier.weight(1f)) {
-                    CheckRow(categories.getValue(key), if (key in selected) ToggleableState.On else ToggleableState.Off, enabled) {
-                        val next = if (key in selected) selected - key else selected + key
-                        c.updateSettings { it.copy(categories = next) }
-                    }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val selected = s.categories
-            categories.keys.drop(2).forEach { key ->
-                Column(Modifier.weight(1f)) {
-                    CheckRow(categories.getValue(key), if (key in selected) ToggleableState.On else ToggleableState.Off, enabled) {
-                        val next = if (key in selected) selected - key else selected + key
+        SmallTitle(
+            text = "需要导入的类别",
+            insideMargin = PaddingValues(top = 10.dp, bottom = 4.dp),
+        )
+        categories.entries.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (key, label) ->
+                    val checked = key in s.categories
+                    CheckRow(label, if (checked) ToggleableState.On else ToggleableState.Off, enabled, Modifier.weight(1f)) {
+                        val next = if (checked) s.categories - key else s.categories + key
                         c.updateSettings { it.copy(categories = next) }
                     }
                 }
             }
         }
         RuleLine()
-        Label(allCopyModes[s.copyMode] ?: "CAM 标准复制")
+        Label(availableCopyModes.getValue("dart"))
         Spacer(Modifier.height(4.dp))
         val plan = c.plan?.takeUnless { c.settingsDirty || c.operation == "scan" || c.operation == "plan" }
         Label("已选 ${c.state.selectedCount} 个  ·  ${bytes(c.state.selectedBytes)}")
@@ -236,14 +228,21 @@ fun PreviewPanel(c: CamController) {
                 Row(Modifier.padding(start = (node.depth.coerceAtMost(5) * 12).dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     CamIcon(if (node.folder) "folder" else "file", Modifier.size(15.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text(node.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(node.name, style = COUITheme.textStyles.bodyXS, color = COUITheme.colorScheme.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (entries.size > 12) {
                 Spacer(Modifier.height(9.dp))
                 Label("预览前 12 个文件，共 ${entries.size} 个；点击“全部路径”查看完整路径。")
             }
-            plan.warnings.forEach { Spacer(Modifier.height(8.dp)); Label(it, color = LocalCamColors.current.danger) }
+            plan.warnings.take(8).forEach {
+                Spacer(Modifier.height(8.dp))
+                Label(it, color = LocalCamColors.current.danger)
+            }
+            if (plan.warnings.size > 8) {
+                Spacer(Modifier.height(8.dp))
+                Label("还有 ${plan.warnings.size - 8} 条提示未展开")
+            }
         }
     }
     WindowDialog(
@@ -256,7 +255,7 @@ fun PreviewPanel(c: CamController) {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 450.dp)) {
                 items(entries) { entry ->
                     Column(Modifier.padding(vertical = 10.dp)) {
-                        Text(entry.relative, fontSize = 13.sp)
+                        Text(entry.relative, style = COUITheme.textStyles.bodyS, color = COUITheme.colorScheme.labelPrimary)
                         PathText("来源：${entry.source}")
                         PathText("目标：${entry.destination}", maxLines = 4)
                     }

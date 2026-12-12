@@ -6,14 +6,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.theme.COUIRoundCorner
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.window.WindowDialog
 
 @Composable
@@ -39,7 +40,7 @@ fun StructurePage(c: CamController) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Badge("${index + 1}")
                         Spacer(Modifier.width(12.dp))
-                        Text(layers[key] ?: key, Modifier.weight(1f), fontSize = 14.sp)
+                        Text(layers[key] ?: key, Modifier.weight(1f), style = COUITheme.textStyles.bodyM, color = COUITheme.colorScheme.labelPrimary)
                         Action("上移", enabled && index > 0, compact = true) {
                             val next = selected.toMutableList()
                             val tmp = next[index - 1]
@@ -155,7 +156,7 @@ private fun LogPanel(logs: List<String>, live: String, records: List<ReportEntry
             contentPadding = PaddingValues(bottom = pageEdgeClearance),
         ) {
             if (logs.isEmpty() && records.isEmpty()) item { Label("尚无传输日志。完成扫描或开始导入后在这里查看。") }
-            items(logs) { line -> Text(line, fontSize = 12.sp, modifier = Modifier.padding(vertical = 5.dp)) }
+            items(logs) { line -> Text(line, style = COUITheme.textStyles.bodyXS, color = COUITheme.colorScheme.labelPrimary, modifier = Modifier.padding(vertical = 5.dp)) }
             if (live.isNotEmpty() && logs.lastOrNull()?.contains(live) != true) item { Label(live) }
             items(records) { FileResult(it) }
         }
@@ -188,12 +189,14 @@ private fun HistoryPanel(history: List<ImportReport>, modifier: Modifier, onSele
         ) {
             if (history.isEmpty()) item { Label("暂无导入记录") }
             items(history, key = { it.id }) { item ->
+                val shape = SquircleShape(COUIRoundCorner.M)
                 Column(
                     Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                        .background(LocalCamColors.current.field, RoundedCornerShape(14.dp))
-                        .clickable { onSelect(item) }.padding(15.dp),
+                        .clip(shape)
+                        .background(COUITheme.colorScheme.container8, shape)
+                        .clickable { onSelect(item) }.padding(14.dp),
                 ) {
-                    Text(statusLabel(item.status), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(statusLabel(item.status), style = COUITheme.textStyles.bodyM, color = COUITheme.colorScheme.labelPrimary)
                     Spacer(Modifier.height(6.dp))
                     Label(item.started.replace('T', ' ').take(19))
                     Label("${item.entries.size} 个文件  ·  ${allCopyModes[item.engine] ?: "CAM 标准复制"}")
@@ -208,7 +211,6 @@ private fun HistoryPanel(history: List<ImportReport>, modifier: Modifier, onSele
 fun SettingsPage(c: CamController) {
     val enabled = c.ready && !c.busy
     val s = c.settings
-    val modes = availableCopyModes(c.state.os)
     ScrollColumn(Modifier.fillMaxSize()) {
         Panel(Modifier.fillMaxWidth()) {
             SectionTitle("外观与反馈")
@@ -225,30 +227,9 @@ fun SettingsPage(c: CamController) {
             }
         }
         Panel(Modifier.fillMaxWidth()) {
-            SectionTitle("复制方式", "所有方式均保留来源，并由 CAM 管理冲突、校验和导入清单。")
-            Spacer(Modifier.height(18.dp))
-            Choice("复制引擎", modes.toList(), if (s.copyMode in modes) s.copyMode else "dart", enabled) { v ->
-                c.updateSettings { it.copy(copyMode = v) }
-            }
+            SectionTitle(availableCopyModes.getValue("dart"))
             Spacer(Modifier.height(12.dp))
-            Label(when (if (s.copyMode in modes) s.copyMode else "dart") {
-                "externalFastCopy" -> "调用你选择的 FastCopy 程序。先复制到本次任务独占的暂存目录，再校验和归档。"
-                "embeddedFastCopy" -> "使用随包提供的 GPL FastCopy C++ worker。复制后仍需确认 SHA-256。"
-                else -> "使用内置 Rust 原生引擎进行原子不覆盖复制与 SHA-256 校验，原生支持 Windows 与 macOS。"
-            })
-            if (!c.isMacOs && s.copyMode == "externalFastCopy") {
-                Spacer(Modifier.height(15.dp))
-                Field(
-                    label = "FastCopy.exe 路径",
-                    value = s.externalFastCopyPath,
-                    enabled = enabled,
-                    placeholder = "例如 C:\\Program Files\\FastCopy\\FastCopy.exe",
-                ) { v ->
-                    c.updateSettings { it.copy(externalFastCopyPath = v) }
-                }
-                Spacer(Modifier.height(10.dp))
-                Action("选择 FastCopy 程序", enabled, onClick = c::chooseFastCopy)
-            }
+            Label("内置 Rust 原生引擎保留来源文件，按顺序编号处理同名冲突，逐文件校验 SHA-256 并生成导入清单。")
         }
         Panel(Modifier.fillMaxWidth()) {
             SectionTitle("设备记忆", "使用存储卷序列号关联设备名称；网络共享不建立卷绑定。")
@@ -261,7 +242,7 @@ fun SettingsPage(c: CamController) {
                 val drive = drives.firstOrNull { it.serial == serial }
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(drive?.let { "${it.path} ${it.label}" } ?: "未连接的设备", fontSize = 14.sp)
+                        Text(drive?.let { "${it.path} ${it.label}" } ?: "未连接的设备", style = COUITheme.textStyles.bodyM, color = COUITheme.colorScheme.labelPrimary)
                         Label("序列号 $serial  ·  ${bindings[serial].orEmpty().ifEmpty { "未绑定" }}")
                     }
                     Action("绑定当前设备名", enabled && s.device.isNotBlank(), compact = true) {
@@ -279,7 +260,7 @@ fun SettingsPage(c: CamController) {
         Panel(Modifier.fillMaxWidth()) {
             SectionTitle("关于 CAM")
             Spacer(Modifier.height(12.dp))
-            Text("CAM $camVersion", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text("CAM $camVersion", style = COUITheme.textStyles.bodyL, color = COUITheme.colorScheme.labelPrimary)
             Label("Tauri v2 · Compose WasmJs · COUI 2.1.0 · Rust 原生引擎")
             Label("界面字体：MiSans · 小米")
             Spacer(Modifier.height(10.dp))

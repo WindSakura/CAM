@@ -46,6 +46,11 @@ fun importReadiness(
             false,
         )
     }
+    val readiness = importPlanReadiness(state, settings)
+    return if (state.report?.status == "completed" && readiness.canImport) readiness.copy(stage = 4) else readiness
+}
+
+private fun importPlanReadiness(state: EngineState, settings: AppSettings): ImportReadiness {
     if (!state.scanned) {
         return ImportReadiness(0, "需选择素材来源", "请选择存储卡、磁盘或文件夹并开始扫描", false)
     }

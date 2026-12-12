@@ -3,17 +3,16 @@ package cam
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TopTips
+import io.github.suqi8.coui.kmp.basic.TopTipsDefaults
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.window.WindowDialog
 
 @Composable
@@ -66,7 +65,7 @@ fun CamApp(controller: CamController) {
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(titles[controller.page], fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, color = p.ink)
+                    Text(titles[controller.page], style = COUITheme.textStyles.headlineM, color = p.ink)
                     Spacer(Modifier.height(2.dp))
                     Label(summaries[controller.page])
                 }
@@ -78,18 +77,18 @@ fun CamApp(controller: CamController) {
             }
             Spacer(Modifier.height(14.dp))
             controller.error?.let { error ->
-                val bannerShape = RoundedCornerShape(12.dp)
-                Row(
-                    Modifier.fillMaxWidth()
-                        .background(p.danger.copy(alpha = if (p.dark) 0.16f else 0.09f), bannerShape)
-                        .border(1.dp, p.danger.copy(alpha = if (p.dark) 0.36f else 0.25f), bannerShape)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(error, Modifier.weight(1f), fontSize = 12.sp, color = if (p.dark) p.ink else p.danger, maxLines = 3)
-                    Spacer(Modifier.width(10.dp))
-                    Action("关闭", compact = true) { controller.clearError() }
-                }
+                val scheme = COUITheme.colorScheme
+                TopTips(
+                    text = error,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClose = { controller.clearError() },
+                    colors = TopTipsDefaults.topTipsColors(
+                        containerColor = scheme.containerRed,
+                        contentColor = scheme.labelPrimary,
+                        closeButtonColor = scheme.container8,
+                        closeIconColor = scheme.labelSecondary,
+                    ),
+                )
                 Spacer(Modifier.height(12.dp))
             }
             BottomEdgeBlur(Modifier.weight(1f).fillMaxWidth()) {

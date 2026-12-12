@@ -1,5 +1,6 @@
 use crate::engine::models::DriveInfo;
-use std::io;
+use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 pub fn data_directory() -> PathBuf {
@@ -36,22 +37,60 @@ pub fn is_symlink_or_reparse(path: &Path) -> bool {
     metadata_is_symlink_or_reparse(&meta)
 }
 
+#[cfg(windows)]
+fn move_file(source: &Path, destination: &Path, flags: u32) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+
+    let src: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
+    let dst: Vec<u16> = destination.as_os_str().encode_wide().chain(Some(0)).collect();
+    let ok = unsafe { MoveFileExW(src.as_ptr(), dst.as_ptr(), flags) };
+    if ok != 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+pub fn atomic_write_file(path: &Path, content: &[u8]) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)?;
+    let temp_path = parent.join(format!(".cam-write-{}", uuid::Uuid::new_v4().simple()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp_path)?;
+    let result = file.write_all(content).and_then(|()| file.sync_all());
+    drop(file);
+    let result = result.and_then(|()| {
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::Storage::FileSystem::MOVEFILE_REPLACE_EXISTING;
+            move_file(&temp_path, path, MOVEFILE_REPLACE_EXISTING)
+        }
+        #[cfg(unix)]
+        {
+            fs::rename(&temp_path, path)
+        }
+    });
+    if result.is_err() {
+        let _ = fs::remove_file(&temp_path);
+    }
+    result
+}
+
+pub fn atomic_write_json(path: &Path, value: &impl serde::Serialize) -> io::Result<()> {
+    atomic_write_file(path, &serde_json::to_vec_pretty(value)?)
+}
+
 /// Atomically publishes `temp_file` to `destination` without ever overwriting an existing file.
 pub fn publish_without_overwrite(temp_file: &Path, destination: &Path) -> io::Result<()> {
     #[cfg(windows)]
     {
-        use std::os::windows::ffi::OsStrExt;
-        use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
-
-        let src: Vec<u16> = temp_file.as_os_str().encode_wide().chain(Some(0)).collect();
-        let dst: Vec<u16> = destination.as_os_str().encode_wide().chain(Some(0)).collect();
-        // Flags = 0: atomic rename on same volume, fails with ERROR_ALREADY_EXISTS if dst exists.
-        let ok = unsafe { MoveFileExW(src.as_ptr(), dst.as_ptr(), 0) };
-        if ok != 0 {
-            Ok(())
-        } else {
-            Err(io::Error::last_os_error())
-        }
+        move_file(temp_file, destination, 0)
     }
 
     #[cfg(target_os = "macos")]
@@ -233,5 +272,28 @@ pub fn apply_windows_titlebar_theme(window: &tauri::WebviewWindow, dark: bool) {
                 std::mem::size_of::<i32>() as u32,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn atomic_write_replaces_existing_file_and_cleans_temporary_files() {
+        let dir = std::env::temp_dir().join(format!("cam-test-write-{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        fs::write(&path, b"old").unwrap();
+        atomic_write_file(&path, b"new settings").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"new settings");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+
+        let directory_target = dir.join("directory");
+        fs::create_dir(&directory_target).unwrap();
+        assert!(atomic_write_file(&directory_target, b"data").is_err());
+        assert!(directory_target.is_dir());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        fs::remove_dir_all(dir).unwrap();
     }
 }

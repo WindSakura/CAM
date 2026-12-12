@@ -83,13 +83,13 @@ class CamController(
     }
 
     private fun applyState(next: EngineState) {
+        if (state.operation != next.operation) activity = null
         state = next
         if (!loaded) {
             settings = next.settings
             loaded = true
         }
         ready = true
-        if (next.operation == "scan" || next.operation == "plan") activity = null
         if (next.operation == "import") sawImport = true
         if (sawImport && next.operation.isEmpty()) {
             sawImport = false
@@ -192,14 +192,6 @@ class CamController(
         scope.launch {
             runCatching { bridge.chooseDirectory("选择本地文件夹或网络位置") }
                 .onSuccess { path -> if (!path.isNullOrBlank()) onSelected(path) }
-                .onFailure { notice = it.message }
-        }
-    }
-
-    fun chooseFastCopy() {
-        scope.launch {
-            runCatching { bridge.chooseFile("选择 FastCopy.exe", "Windows 程序", listOf("exe")) }
-                .onSuccess { path -> if (!path.isNullOrBlank()) updateSettings { it.copy(externalFastCopyPath = path) } }
                 .onFailure { notice = it.message }
         }
     }

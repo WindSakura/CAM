@@ -1,6 +1,7 @@
 use crate::engine::models::*;
 use crate::engine::platform::{
-    disk_space, is_symlink_or_reparse, metadata_is_symlink_or_reparse, publish_without_overwrite,
+    atomic_write_json, disk_space, is_symlink_or_reparse, metadata_is_symlink_or_reparse,
+    publish_without_overwrite,
 };
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone};
 use sha2::{Digest, Sha256};
@@ -1255,34 +1256,36 @@ where
                             };
 
                             local_subdirs.clear();
-                            let res = scan_directory_entries(
-                                &task,
-                                false,
-                                cancel,
-                                limit_ref,
-                                count_ref,
-                                &mut local_subdirs,
-                                &mut local_files,
-                                &mut local_warnings,
-                                emit_ref,
-                                Some(&tx_clone),
-                            );
+                            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                scan_directory_entries(
+                                    &task,
+                                    false,
+                                    cancel,
+                                    limit_ref,
+                                    count_ref,
+                                    &mut local_subdirs,
+                                    &mut local_files,
+                                    &mut local_warnings,
+                                    emit_ref,
+                                    Some(&tx_clone),
+                                )
+                            }));
 
                             {
                                 let (lock, cvar) = queue_ref;
                                 let mut guard = lock.lock().unwrap();
-                                if res.is_ok() {
+                                if matches!(res, Ok(Ok(()))) {
                                     for sub in local_subdirs.drain(..) {
                                         guard.0.push_back(sub);
                                     }
                                 }
                                 guard.1 -= 1;
-                                if !guard.0.is_empty() || guard.1 == 0 || res.is_err() {
+                                if !guard.0.is_empty() || guard.1 == 0 || !matches!(res, Ok(Ok(()))) {
                                     cvar.notify_all();
                                 }
                             }
 
-                            if let Err(e) = res {
+                            if let Err(e) = res.unwrap_or_else(|panic| std::panic::resume_unwind(panic)) {
                                 let mut eg = err_ref.lock().unwrap();
                                 if eg.is_none() {
                                     *eg = Some(e);
@@ -1634,12 +1637,21 @@ fn nearest_existing_dir(target: &Path) -> Result<PathBuf, String> {
     Ok(cur)
 }
 
+pub(super) fn comparison_path(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        PathBuf::from(strip_verbatim(path).to_lowercase())
+    }
+    #[cfg(unix)]
+    {
+        path.to_path_buf()
+    }
+}
+
 fn is_overlapping(a: &Path, b: &Path) -> bool {
-    let sa = strip_verbatim(a).replace('\\', "/").to_ascii_lowercase();
-    let sb = strip_verbatim(b).replace('\\', "/").to_ascii_lowercase();
-    let sa = sa.trim_end_matches('/');
-    let sb = sb.trim_end_matches('/');
-    sa == sb || sb.starts_with(&format!("{sa}/")) || sa.starts_with(&format!("{sb}/"))
+    let a = comparison_path(a);
+    let b = comparison_path(b);
+    a.starts_with(&b) || b.starts_with(&a)
 }
 
 fn suffixed_path(path: &Path, number: usize) -> PathBuf {
@@ -1681,7 +1693,24 @@ pub fn build_plan_refs(
     }
     let src_path = PathBuf::from(source);
     let existing_dest = nearest_existing_dir(&dest_path)?;
-    if is_overlapping(&src_path, &dest_path) {
+    let src_resolved = match fs::canonicalize(&src_path) {
+        Ok(path) => path,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => src_path.clone(),
+        Err(e) => return Err(format!("无法解析素材来源：{}", e)),
+    };
+    let mut dest_resolved = fs::canonicalize(&existing_dest)
+        .map_err(|e| format!("无法解析目标素材库：{}", e))?;
+    let dest_suffix = dest_path.strip_prefix(&existing_dest).unwrap_or(Path::new(""));
+    for component in dest_suffix.components() {
+        match component {
+            Component::ParentDir => {
+                dest_resolved.pop();
+            }
+            Component::Normal(part) => dest_resolved.push(part),
+            _ => {}
+        }
+    }
+    if is_overlapping(&src_path, &dest_path) || is_overlapping(&src_resolved, &dest_resolved) {
         return Err("素材来源与目标不能相同或互相包含".into());
     }
 
@@ -1750,15 +1779,19 @@ pub fn build_plan_refs(
     })
 }
 
+#[allow(dead_code)]
 pub fn hash_file(path: &Path, cancel: &AtomicBool) -> Result<String, String> {
+    hash_file_with_buf(path, cancel, &mut vec![0; 256 * 1024])
+}
+
+fn hash_file_with_buf(path: &Path, cancel: &AtomicBool, buf: &mut [u8]) -> Result<String, String> {
     let mut file = File::open(path).map_err(|e| format!("无法打开文件校验：{}", e))?;
     let mut hasher = Sha256::new();
-    let mut buf = vec![0u8; 256 * 1024];
     loop {
         if cancel.load(Ordering::Relaxed) {
             return Err("任务已取消".into());
         }
-        let n = file.read(&mut buf).map_err(|e| format!("校验读取失败：{}", e))?;
+        let n = file.read(buf).map_err(|e| format!("校验读取失败：{}", e))?;
         if n == 0 {
             break;
         }
@@ -1767,12 +1800,40 @@ pub fn hash_file(path: &Path, cancel: &AtomicBool) -> Result<String, String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
+fn duplicate_hash(entry: &PlanEntry, cancel: &AtomicBool, buf: &mut [u8]) -> Result<Option<String>, String> {
+    let target = Path::new(&entry.destination);
+    let metadata = match fs::metadata(target) {
+        Ok(metadata) => metadata,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("无法读取目标文件属性：{}", e)),
+    };
+    if !metadata.is_file() || metadata.len() != entry.size {
+        return Ok(None);
+    }
+    let src_hash = hash_file_with_buf(Path::new(&entry.source), cancel, buf)?;
+    let dst_hash = hash_file_with_buf(target, cancel, buf)?;
+    Ok((src_hash == dst_hash).then_some(src_hash))
+}
+
+struct StagedImport<'a> {
+    path: &'a Path,
+    pending: bool,
+}
+
+impl Drop for StagedImport<'_> {
+    fn drop(&mut self) {
+        if self.pending {
+            let _ = fs::remove_file(self.path);
+        }
+    }
+}
+
 pub fn execute_import<F>(
     plan: &ArchivePlan,
     manifests_dir: &Path,
     cancel: &AtomicBool,
     mut on_activity: F,
-) -> ImportReport
+) -> (ImportReport, io::Result<()>)
 where
     F: FnMut(TransferActivity),
 {
@@ -1783,6 +1844,8 @@ where
     let mut done_bytes: u64 = 0;
     let start_instant = Instant::now();
     let mut results: Vec<ReportEntry> = Vec::with_capacity(count);
+    let mut copy_buf = vec![0; 512 * 1024];
+    let mut hash_buf = vec![0; 256 * 1024];
 
     for (idx, entry) in plan.entries.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
@@ -1798,7 +1861,8 @@ where
         }
 
         let src_path = Path::new(&entry.source);
-        let mut target_path = PathBuf::from(&entry.destination);
+        let preferred_target = Path::new(&entry.destination);
+        let mut target_path = preferred_target.to_path_buf();
 
         if let Some(parent) = target_path.parent() {
             if let Err(e) = fs::create_dir_all(parent) {
@@ -1814,37 +1878,21 @@ where
             }
         }
 
-        // Never silently overwrite: if target exists, verify content hash first.
-        let mut skipped_hash: Option<String> = None;
-        if target_path.exists() {
-            let src_hash = hash_file(src_path, cancel);
-            let dst_hash = hash_file(&target_path, cancel);
-            match (src_hash, dst_hash) {
-                (Ok(sh), Ok(dh)) if sh == dh => {
-                    skipped_hash = Some(sh);
-                }
-                (Ok(_), Ok(_)) => {
-                    let mut n = 2usize;
-                    let base = target_path.clone();
-                    while target_path.exists() {
-                        target_path = suffixed_path(&base, n);
-                        n += 1;
-                    }
-                }
-                (Err(e), _) | (_, Err(e)) => {
-                    let status = if cancel.load(Ordering::Relaxed) { "cancelled" } else { "failed" };
-                    results.push(ReportEntry {
-                        source: entry.source.clone(),
-                        destination: target_path.to_string_lossy().to_string(),
-                        size: entry.size,
-                        status: status.into(),
-                        sha256: String::new(),
-                        error: e,
-                    });
-                    continue;
-                }
+        let skipped_hash = match duplicate_hash(entry, cancel, &mut hash_buf) {
+            Ok(hash) => hash,
+            Err(e) => {
+                let status = if cancel.load(Ordering::Relaxed) { "cancelled" } else { "failed" };
+                results.push(ReportEntry {
+                    source: entry.source.clone(),
+                    destination: entry.destination.clone(),
+                    size: entry.size,
+                    status: status.into(),
+                    sha256: String::new(),
+                    error: e,
+                });
+                continue;
             }
-        }
+        };
 
         if let Some(hash) = skipped_hash {
             done_bytes = done_bytes.saturating_add(entry.size);
@@ -1873,15 +1921,23 @@ where
             continue;
         }
 
+        let mut suffix = 2;
+        while target_path.exists() {
+            target_path = suffixed_path(preferred_target, suffix);
+            suffix += 1;
+        }
+
         // Stream copy to a unique temp file in the target folder, computing source SHA-256 on the fly.
         let parent = target_path.parent().unwrap_or(Path::new("."));
         let temp_path = parent.join(format!(".cam-tmp-{}", Uuid::new_v4().simple()));
 
         let copy_result = (|| -> Result<String, String> {
             let mut reader = File::open(src_path).map_err(|e| format!("无法打开源文件：{}", e))?;
-            let mut writer = File::create(&temp_path).map_err(|e| format!("无法创建暂存文件：{}", e))?;
+            let mut staged = StagedImport { path: &temp_path, pending: false };
+            let mut writer = File::options().write(true).create_new(true).open(&temp_path)
+                .map_err(|e| format!("无法创建暂存文件：{}", e))?;
+            staged.pending = true;
             let mut src_hasher = Sha256::new();
-            let mut buf = vec![0u8; 512 * 1024];
             let mut file_done: u64 = 0;
             let mut last_emit = Instant::now();
 
@@ -1889,12 +1945,12 @@ where
                 if cancel.load(Ordering::Relaxed) {
                     return Err("任务已取消".into());
                 }
-                let n = reader.read(&mut buf).map_err(|e| format!("读取源文件失败：{}", e))?;
+                let n = reader.read(&mut copy_buf).map_err(|e| format!("读取源文件失败：{}", e))?;
                 if n == 0 {
                     break;
                 }
-                writer.write_all(&buf[..n]).map_err(|e| format!("写入目标失败：{}", e))?;
-                src_hasher.update(&buf[..n]);
+                writer.write_all(&copy_buf[..n]).map_err(|e| format!("写入目标失败：{}", e))?;
+                src_hasher.update(&copy_buf[..n]);
                 file_done += n as u64;
                 if last_emit.elapsed().as_millis() > 100 {
                     let overall = done_bytes.saturating_add(file_done);
@@ -1915,6 +1971,9 @@ where
                     last_emit = Instant::now();
                 }
             }
+            if let Ok(modified) = reader.metadata().and_then(|metadata| metadata.modified()) {
+                let _ = writer.set_modified(modified);
+            }
             writer.sync_all().map_err(|e| format!("刷盘失败：{}", e))?;
             drop(writer);
 
@@ -1934,23 +1993,21 @@ where
                 message: None,
             });
             let expected_hash = hex::encode(src_hasher.finalize());
-            let written_hash = hash_file(&temp_path, cancel)?;
+            let written_hash = hash_file_with_buf(&temp_path, cancel, &mut hash_buf)?;
             if written_hash != expected_hash {
                 return Err("SHA-256 校验不一致，已清理暂存文件".into());
             }
 
             // Atomically commit without overwriting; retry with suffix on concurrent creation.
-            let mut commit_target = target_path.clone();
-            let mut n = 2usize;
             loop {
-                match publish_without_overwrite(&temp_path, &commit_target) {
+                match publish_without_overwrite(&temp_path, &target_path) {
                     Ok(()) => {
-                        target_path = commit_target;
+                        staged.pending = false;
                         return Ok(written_hash);
                     }
                     Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-                        commit_target = suffixed_path(&target_path, n);
-                        n += 1;
+                        target_path = suffixed_path(preferred_target, suffix);
+                        suffix += 1;
                     }
                     Err(e) => return Err(format!("安全提交目标文件失败：{}", e)),
                 }
@@ -1970,7 +2027,6 @@ where
                 });
             }
             Err(err) => {
-                let _ = fs::remove_file(&temp_path);
                 let status = if cancel.load(Ordering::Relaxed) { "cancelled" } else { "failed" };
                 results.push(ReportEntry {
                     source: entry.source.clone(),
@@ -1994,7 +2050,6 @@ where
         "completed"
     };
 
-    let _ = fs::create_dir_all(manifests_dir);
     let manifest_path = manifests_dir.join(format!("{report_id}.json"));
     let report = ImportReport {
         id: report_id,
@@ -2006,10 +2061,8 @@ where
         manifest_path: manifest_path.to_string_lossy().to_string(),
         entries: results,
     };
-    if let Ok(json) = serde_json::to_string_pretty(&report) {
-        let _ = fs::write(&manifest_path, json);
-    }
-    report
+    let manifest_result = atomic_write_json(&manifest_path, &report);
+    (report, manifest_result)
 }
 
 fn speed_bps(done: u64, start: Instant) -> f64 {
@@ -2077,13 +2130,15 @@ mod tests {
         let plan = build_plan(&scan.root, &scan.files, &settings).unwrap();
         assert_eq!(plan.entries.len(), 1);
 
-        let report1 = execute_import(&plan, &manifests, &cancel, |_| {});
+        let (report1, manifest1) = execute_import(&plan, &manifests, &cancel, |_| {});
+        manifest1.unwrap();
         assert_eq!(report1.status, "completed");
         assert_eq!(report1.entries[0].status, "success");
         assert!(!report1.entries[0].sha256.is_empty());
 
         // Second run with identical content must skip rather than overwrite.
-        let report2 = execute_import(&plan, &manifests, &cancel, |_| {});
+        let (report2, manifest2) = execute_import(&plan, &manifests, &cancel, |_| {});
+        manifest2.unwrap();
         assert_eq!(report2.status, "completed");
         assert_eq!(report2.entries[0].status, "skipped");
         assert_eq!(report2.entries[0].sha256, report1.entries[0].sha256);
@@ -2092,6 +2147,80 @@ mod tests {
         assert_eq!(fs::read(src.join("DCIM/IMG_0001.JPG")).unwrap(), b"sample-jpg-bytes");
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    fn single_file_plan(base: &Path) -> ArchivePlan {
+        let source = base.join("source.JPG");
+        let destination = base.join("target.JPG");
+        fs::write(&source, b"photo").unwrap();
+        ArchivePlan {
+            id: Uuid::new_v4().simple().to_string(),
+            root: base.to_string_lossy().into_owned(),
+            free_bytes: None,
+            total_bytes: 5,
+            warnings: Vec::new(),
+            entries: vec![PlanEntry {
+                id: "photo".into(),
+                source: source.to_string_lossy().into_owned(),
+                destination: destination.to_string_lossy().into_owned(),
+                relative: "target.JPG".into(),
+                size: 5,
+            }],
+        }
+    }
+
+    #[test]
+    fn different_size_duplicate_skips_hash_precheck_and_uses_suffix() {
+        let base = std::env::temp_dir().join(format!("cam-test-suffix-{}", Uuid::new_v4().simple()));
+        fs::create_dir_all(&base).unwrap();
+        let plan = single_file_plan(&base);
+        let entry = &plan.entries[0];
+        let cancel = AtomicBool::new(false);
+        fs::write(&entry.destination, b"existing").unwrap();
+
+        let mut missing_source = entry.clone();
+        missing_source.source = base.join("missing.JPG").to_string_lossy().into_owned();
+        assert_eq!(duplicate_hash(&missing_source, &cancel, &mut [0; 32]).unwrap(), None);
+
+        #[cfg(windows)]
+        let locked_target = {
+            use std::os::windows::fs::OpenOptionsExt;
+            let file = File::options().read(true).share_mode(0).open(&entry.destination).unwrap();
+            assert!(hash_file(Path::new(&entry.destination), &cancel).is_err());
+            file
+        };
+
+        let (report, manifest) = execute_import(&plan, &base.join("manifests"), &cancel, |_| {});
+        manifest.unwrap();
+        #[cfg(windows)]
+        drop(locked_target);
+        let suffixed = base.join("target_2.JPG");
+        assert_eq!(report.entries[0].status, "success");
+        assert_eq!(Path::new(&report.entries[0].destination), suffixed);
+        assert_eq!(fs::read(suffixed).unwrap(), b"photo");
+        assert_eq!(fs::read(&entry.destination).unwrap(), b"existing");
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn import_preserves_source_modification_time() {
+        use std::time::Duration;
+
+        let base = std::env::temp_dir().join(format!("cam-test-mtime-{}", Uuid::new_v4().simple()));
+        fs::create_dir_all(&base).unwrap();
+        let plan = single_file_plan(&base);
+        let entry = &plan.entries[0];
+        File::options().write(true).open(&entry.source).unwrap()
+            .set_modified(UNIX_EPOCH + Duration::from_secs(1_234_567_890)).unwrap();
+        let source_mtime = fs::metadata(&entry.source).unwrap().modified().unwrap();
+
+        let (report, manifest) = execute_import(&plan, &base.join("manifests"), &AtomicBool::new(false), |_| {});
+        manifest.unwrap();
+        assert_eq!(report.entries[0].status, "success");
+        let target_mtime = fs::metadata(&entry.destination).unwrap().modified().unwrap();
+        let delta = target_mtime.duration_since(source_mtime).unwrap_or_else(|e| e.duration());
+        assert!(delta <= Duration::from_secs(2), "mtime delta: {delta:?}");
+        fs::remove_dir_all(base).unwrap();
     }
 
     fn build_minimal_tiff(le: bool, model: &str, date_original: &str, exif_offset_pad: usize) -> Vec<u8> {
