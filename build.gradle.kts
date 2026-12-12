@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "cam.tauri"
-version = "4.0.0"
+version = "4.1.0"
 
 kotlin {
     @OptIn(ExperimentalWasmDsl::class)

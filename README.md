@@ -3,7 +3,7 @@
 面向摄影师、摄像师和剪辑师的跨平台本地素材导入与归档工具。  
 从存储卡、本地目录或网络共享扫描素材，实时预览归档路径，复制后逐文件进行 SHA-256 内容校验。
 
-**当前主线版本：`4.0.0` · Windows & macOS · Tauri v2 + Compose WasmJs (COUI) + Rust**
+**当前主线版本：`4.1.0` · Windows & macOS · Tauri v2 + Compose WasmJs (COUI) + Rust**
 
 [Releases](https://github.com/WindSakura/CAM/releases) ·
 [Actions 构建产物](https://github.com/WindSakura/CAM/actions) ·
@@ -19,7 +19,7 @@ CAM 4.0.0 从早期单平台方案全面重构为跨平台架构：
 | --- | --- | --- |
 | 桌面容器与原生引擎 | **Tauri v2 + Rust** | 内置扫描、元数据解析、复制、SHA-256 校验、磁盘空间检查与原子防覆盖写入，支持 Windows 与 macOS |
 | 界面前端 | **Kotlin / Compose Multiplatform (WasmJs)** | 使用原生 **COUI 2.1.0**（`coui-ui` / `coui-preference` / `coui-blur`）与随包 **MiSans** 字体 |
-| 自动构建 | **GitHub Actions** | 自动编译 WasmJs 前端并打包 `windows-x64`、`macos-arm64`、`macos-x64` 安装包 |
+| 自动构建与发布 | **GitHub Actions** | 自动编译 WasmJs 前端、运行单元测试并打包 `windows-x64`、`macos-arm64`、`macos-x64` 安装包；推送 `v*` 标签自动发布 GitHub Release |
 
 > 历史版本归档：早期的 Flutter 2.2.0 版本已保留在 [`legacy/flutter-2.2.0`](https://github.com/WindSakura/CAM/tree/legacy/flutter-2.2.0) 分支。
 
@@ -27,7 +27,7 @@ CAM 4.0.0 从早期单平台方案全面重构为跨平台架构：
 
 ## 核心功能
 
-- **多来源扫描**：支持存储卡、已连接磁盘、本地目录及网络共享路径；扫描时自动跳过 `PRIVATE/M4ROOT/THMBNL` 缩略图目录（兼容 Windows `\` 与 macOS `/` 路径分隔符）。
+- **高速多来源扫描**：支持存储卡、已连接磁盘、本地目录及网络共享路径；采用两阶段多线程并发扫描、零冗余系统调用目录遍历与低 I/O 流式 EXIF/RAW/QuickTime 元数据解析，并自动跳过 `PRIVATE/M4ROOT/THMBNL` 缩略图目录（兼容 Windows `\` 与 macOS `/` 路径分隔符）。
 - **分类与批次管理**：自动区分照片 / RAW、视频、代理及附属文件（XML / SRT / LRF 等）；优先读取 EXIF / QuickTime 拍摄时间，按日期与可调拍摄间隔分组。
 - **灵活归档与实时预览**：支持推荐层级归档或保留原卡目录结构、自定义目录层级与文件名模板、LRF 可选重命名、目标路径全量预览及目标磁盘可用空间检查。
 - **可靠传输与校验**：
