@@ -3,6 +3,7 @@ package cam
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -55,7 +56,7 @@ fun CamApp(controller: CamController) {
         },
     ) {
         CamSidebar(controller.page, controller.reduceMotion) { controller.page = it }
-        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 26.dp, end = 26.dp, top = 26.dp, bottom = 18.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 14.dp)) {
             val titles = listOf("素材导入", "存储结构", "传输记录", "软件设置")
             val summaries = listOf(
                 "从存储卡到素材库，每一份文件都经过校验。",
@@ -65,8 +66,8 @@ fun CamApp(controller: CamController) {
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(titles[controller.page], fontSize = 29.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = p.ink)
-                    Spacer(Modifier.height(6.dp))
+                    Text(titles[controller.page], fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, color = p.ink)
+                    Spacer(Modifier.height(2.dp))
                     Label(summaries[controller.page])
                 }
                 if (controller.page == 0) Action(
@@ -75,17 +76,21 @@ fun CamApp(controller: CamController) {
                     primary = true,
                 ) { controller.chooseDirectory(controller::scan) }
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(14.dp))
             controller.error?.let { error ->
+                val bannerShape = RoundedCornerShape(12.dp)
                 Row(
-                    Modifier.fillMaxWidth().background(p.selected, RoundedCornerShape(14.dp)).padding(14.dp),
+                    Modifier.fillMaxWidth()
+                        .background(p.danger.copy(alpha = if (p.dark) 0.16f else 0.09f), bannerShape)
+                        .border(1.dp, p.danger.copy(alpha = if (p.dark) 0.36f else 0.25f), bannerShape)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(error, Modifier.weight(1f), fontSize = 12.sp, maxLines = 3)
-                    Spacer(Modifier.width(8.dp))
-                    Action("关闭") { controller.clearError() }
+                    Text(error, Modifier.weight(1f), fontSize = 12.sp, color = if (p.dark) p.ink else p.danger, maxLines = 3)
+                    Spacer(Modifier.width(10.dp))
+                    Action("关闭", compact = true) { controller.clearError() }
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
             }
             BottomEdgeBlur(Modifier.weight(1f).fillMaxWidth()) {
                 Crossfade(
@@ -102,8 +107,8 @@ fun CamApp(controller: CamController) {
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TransferDock(controller) }
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth()) { TransferDock(controller) }
         }
     }
 }

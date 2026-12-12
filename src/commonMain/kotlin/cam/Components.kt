@@ -2,6 +2,7 @@ package cam
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,42 +87,92 @@ fun SectionTitle(title: String, summary: String? = null) {
 fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = modifier,
-        cornerRadius = 22.dp,
-        insideMargin = PaddingValues(22.dp),
+        cornerRadius = 18.dp,
+        insideMargin = PaddingValues(16.dp),
         colors = CardDefaults.defaultColors(color = LocalCamColors.current.panel),
         content = content,
     )
 }
 
 @Composable
-fun Action(text: String, enabled: Boolean = true, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun camTextFieldColors(): TextFieldColors {
+    val p = LocalCamColors.current
+    return TextFieldDefaults.textFieldColors(
+        labelColor = p.muted,
+        borderColor = p.accent,
+        unfocusedBorderColor = if (p.dark) Color(0xFF3E3F44) else Color(0xFFD0D4DC),
+        disabledBorderColor = if (p.dark) Color(0xFF2B2C30) else Color(0xFFE5E7EB),
+        disabledTextColor = p.muted,
+    )
+}
+
+@Composable
+fun Action(
+    text: String,
+    enabled: Boolean = true,
+    primary: Boolean = false,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val p = LocalCamColors.current
+    val colors = if (primary) {
+        ButtonDefaults.textButtonColorsPrimary(
+            color = p.accent,
+            disabledColor = if (p.dark) Color(0xFF1F2B3D) else Color(0xFFD6E4FF),
+            textColor = p.onAccent,
+            disabledTextColor = if (p.dark) Color(0xFF8FAAD1) else Color(0xFF5D7BB0),
+        )
+    } else {
+        ButtonDefaults.textButtonColors(
+            color = if (p.dark) Color(0xFF2B2C30) else Color(0xFFEDEEF2),
+            disabledColor = if (p.dark) Color(0xFF202124) else Color(0xFFF3F4F6),
+            textColor = p.ink,
+            disabledTextColor = p.muted.copy(alpha = 0.65f),
+        )
+    }
     TextButton(
         text = text,
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        cornerRadius = 12.dp,
-        minHeight = 40.dp,
-        insideMargin = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-        colors = if (primary) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+        cornerRadius = if (compact) 9.dp else 11.dp,
+        minWidth = if (compact) 54.dp else 76.dp,
+        minHeight = if (compact) 32.dp else 40.dp,
+        insideMargin = if (compact) PaddingValues(horizontal = 12.dp, vertical = 5.dp)
+        else PaddingValues(horizontal = 16.dp, vertical = 9.dp),
+        textStyle = if (compact) COUITheme.textStyles.buttonM.copy(fontSize = 12.sp)
+        else COUITheme.textStyles.buttonM.copy(fontSize = 13.sp),
+        colors = colors,
     )
 }
 
 @Composable
-fun Field(label: String, value: String, enabled: Boolean = true, modifier: Modifier = Modifier, onValueChange: (String) -> Unit) {
+fun Field(
+    label: String,
+    value: String,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    onValueChange: (String) -> Unit,
+) {
     val p = LocalCamColors.current
     Column(modifier) {
         Label(label)
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(6.dp))
         TextField(
             value = value,
             onValueChange = onValueChange,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().testTag("field:$label"),
             singleLine = true,
+            label = placeholder,
+            useLabelAsPlaceholder = true,
             backgroundMode = TextFieldMode.Rectangle,
-            insideMargin = DpSize(13.dp, 11.dp),
-            cornerRadius = 12.dp,
+            minHeight = 40.dp,
+            insideMargin = DpSize(12.dp, 8.dp),
+            cornerRadius = 11.dp,
+            colors = camTextFieldColors(),
             textStyle = COUITheme.textStyles.bodyM.copy(fontSize = 13.sp, color = p.ink),
         )
     }
@@ -139,10 +190,14 @@ fun Choice(
     val p = LocalCamColors.current
     val items = options.map { it.second }
     val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val shape = RoundedCornerShape(11.dp)
+    val borderColor = if (p.dark) Color(0xFF36373C) else Color(0xFFE0E3EA)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(p.field, RoundedCornerShape(14.dp)),
+            .heightIn(min = 40.dp)
+            .background(p.field, shape)
+            .border(1.dp, borderColor, shape),
     ) {
         WindowDropdownPreference(
             items = items,
@@ -150,7 +205,7 @@ fun Choice(
             title = title,
             summary = summary,
             enabled = enabled && options.isNotEmpty(),
-            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             onSelectedIndexChange = { idx ->
                 options.getOrNull(idx)?.first?.let(onSelect)
             },
@@ -193,7 +248,7 @@ fun ScrollColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope
     val scroll = rememberScrollState()
     Column(
         modifier = modifier.verticalScroll(scroll).padding(end = 4.dp, bottom = pageEdgeClearance),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content,
     )
 }

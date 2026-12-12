@@ -3,12 +3,14 @@ package cam
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -141,24 +143,29 @@ fun TransferDock(state: TransferDockState, reduceMotion: Boolean, onAction: (Doc
         DockTone.Warning -> p.danger
         DockTone.Neutral -> p.accent
     }
+    val dockShape = RoundedCornerShape(18.dp)
+    val dockBorder = if (p.dark) Color(0xFF2E3035) else Color(0xFFE3E6ED)
     FloatingToolbar(
-        modifier = Modifier.widthIn(max = 1040.dp).fillMaxWidth().testTag("transfer-dock"),
+        modifier = Modifier.fillMaxWidth()
+            .border(1.dp, dockBorder, dockShape)
+            .testTag("transfer-dock"),
+        materialEffect = false,
         color = p.panel,
-        cornerRadius = 26.dp,
-        shadowElevation = 4.dp,
-        showDivider = true,
-        outSidePadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        cornerRadius = 18.dp,
+        shadowElevation = if (p.dark) 0.dp else 3.dp,
+        showDivider = false,
+        outSidePadding = PaddingValues(0.dp),
     ) {
         Column(
             Modifier.fillMaxWidth().animateContentSize(tween(if (reduceMotion) 0 else 200))
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val narrow = maxWidth < 720.dp
                 Column {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            Modifier.size(38.dp).background(statusColor.copy(alpha = 0.12f), RoundedCornerShape(13.dp)),
+                            Modifier.size(36.dp).background(statusColor.copy(alpha = 0.14f), RoundedCornerShape(11.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
                             CamIcon(if (state.tone == DockTone.Success) "check" else "clock", color = statusColor)

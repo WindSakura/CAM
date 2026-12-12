@@ -40,7 +40,7 @@ fun StructurePage(c: CamController) {
                         Badge("${index + 1}")
                         Spacer(Modifier.width(12.dp))
                         Text(layers[key] ?: key, Modifier.weight(1f), fontSize = 14.sp)
-                        Action("上移", enabled && index > 0) {
+                        Action("上移", enabled && index > 0, compact = true) {
                             val next = selected.toMutableList()
                             val tmp = next[index - 1]
                             next[index - 1] = next[index]
@@ -48,7 +48,7 @@ fun StructurePage(c: CamController) {
                             c.updateRules { it.copy(layers = next) }
                         }
                         Spacer(Modifier.width(8.dp))
-                        Action("移除", enabled) { c.updateRules { it.copy(layers = selected - key) } }
+                        Action("移除", enabled, compact = true) { c.updateRules { it.copy(layers = selected - key) } }
                     }
                 }
                 val missing = layers.keys.filterNot { it in selected }
@@ -75,7 +75,12 @@ fun StructurePage(c: CamController) {
         Panel(Modifier.fillMaxWidth()) {
             SectionTitle("文件命名", "留空时保留原文件名。无效路径字符会替换为下划线。")
             Spacer(Modifier.height(17.dp))
-            Field("命名模板", rules.filename, enabled) { v -> c.updateRules { it.copy(filename = v) } }
+            Field(
+                label = "命名模板",
+                value = rules.filename,
+                enabled = enabled,
+                placeholder = "留空保留原文件名，例如 {date}_{original}",
+            ) { v -> c.updateRules { it.copy(filename = v) } }
             Spacer(Modifier.height(11.dp))
             Label("可用字段：{date}、{time}、{device}、{model}、{original}；扩展名由 CAM 保留。")
             Label("同批同名文件分配序号；目标已有文件先确认内容，一致才跳过，不一致另存。")
@@ -233,7 +238,12 @@ fun SettingsPage(c: CamController) {
             })
             if (!c.isMacOs && s.copyMode == "externalFastCopy") {
                 Spacer(Modifier.height(15.dp))
-                Field("FastCopy.exe 路径", s.externalFastCopyPath, enabled) { v ->
+                Field(
+                    label = "FastCopy.exe 路径",
+                    value = s.externalFastCopyPath,
+                    enabled = enabled,
+                    placeholder = "例如 C:\\Program Files\\FastCopy\\FastCopy.exe",
+                ) { v ->
                     c.updateSettings { it.copy(externalFastCopyPath = v) }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -254,12 +264,12 @@ fun SettingsPage(c: CamController) {
                         Text(drive?.let { "${it.path} ${it.label}" } ?: "未连接的设备", fontSize = 14.sp)
                         Label("序列号 $serial  ·  ${bindings[serial].orEmpty().ifEmpty { "未绑定" }}")
                     }
-                    Action("绑定当前设备名", enabled && s.device.isNotBlank()) {
+                    Action("绑定当前设备名", enabled && s.device.isNotBlank(), compact = true) {
                         c.updateSettings { it.copy(bindings = it.bindings + (serial to s.device)) }
                     }
                     if (serial in bindings) {
                         Spacer(Modifier.width(8.dp))
-                        Action("解除", enabled) {
+                        Action("解除", enabled, compact = true) {
                             c.updateSettings { it.copy(bindings = it.bindings - serial) }
                         }
                     }

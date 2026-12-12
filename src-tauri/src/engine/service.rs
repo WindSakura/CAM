@@ -180,12 +180,22 @@ impl CamService {
         if !g.scanned {
             return;
         }
+        // Destination, project, and device being blank is a normal "pending configuration" step
+        // already guided by ImportJourney & TransferDock — do not surface as an error banner.
+        if g.settings.destination.trim().is_empty()
+            || g.settings.project.trim().is_empty()
+            || g.settings.device.trim().is_empty()
+        {
+            g.error = None;
+            return;
+        }
         let chosen: Vec<&MediaFile> = g
             .files
             .iter()
             .filter(|f| g.selected_ids.contains(&f.id) && g.settings.categories.contains(&f.category))
             .collect();
         if chosen.is_empty() {
+            g.error = None;
             return;
         }
         match build_plan_refs(&g.source, &chosen, &g.settings) {

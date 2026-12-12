@@ -17,7 +17,7 @@ import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.blur.progressiveTextureBlur
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 
-val pageEdgeClearance = 56.dp
+val pageEdgeClearance = 20.dp
 
 @Composable
 fun BottomEdgeBlur(modifier: Modifier = Modifier, content: @Composable () -> Unit) {

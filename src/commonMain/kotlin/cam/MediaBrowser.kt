@@ -184,14 +184,15 @@ fun MediaBrowser(
                     if (allVisibleSelected) (if (narrowed) "取消显示项" else "取消全选")
                     else (if (narrowed) "全选显示项" else "全选"),
                     enabled = enabled,
+                    compact = true,
                     modifier = Modifier.testTag("select-visible"),
                 ) { onSelect(visibleIds, !allVisibleSelected) }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         if (totalSourceCount > files.size) {
             Label("按导入类别隐藏 ${totalSourceCount - files.size} 个素材，可在导入配置中调整。")
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
         }
         if (files.isNotEmpty()) {
             TextField(
@@ -199,14 +200,16 @@ fun MediaBrowser(
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth().testTag("media-search"),
                 backgroundMode = TextFieldMode.Rectangle,
+                minHeight = 38.dp,
                 label = "搜索文件名或路径",
                 useLabelAsPlaceholder = true,
                 singleLine = true,
-                cornerRadius = 12.dp,
-                insideMargin = DpSize(12.dp, 9.dp),
+                cornerRadius = 11.dp,
+                insideMargin = DpSize(12.dp, 7.dp),
+                colors = camTextFieldColors(),
                 textStyle = COUITheme.textStyles.bodyM.copy(fontSize = 13.sp, color = LocalCamColors.current.ink),
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -316,8 +319,8 @@ private fun MediaBatchRow(
     val batchState = remember(ids, selected) { selectionState(ids, selected) }
     val p = LocalCamColors.current
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp).background(p.field, RoundedCornerShape(14.dp))
-            .animateContentSize(tween(if (reduceMotion) 0 else 150)).padding(13.dp),
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).background(p.field, RoundedCornerShape(12.dp))
+            .animateContentSize(tween(if (reduceMotion) 0 else 150)).padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(batchState, onClick = { onSelect(ids, batchState != ToggleableState.On) }, enabled = enabled)
@@ -326,7 +329,7 @@ private fun MediaBatchRow(
                 Text("${batch.start} – ${batch.end}", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Label("${ids.size} 个素材  ·  ${bytes(batchBytes)}")
             }
-            Action(if (expanded) "收起" else "查看") { expanded = !expanded }
+            Action(if (expanded) "收起" else "查看", compact = true) { expanded = !expanded }
         }
         if (expanded) {
             Spacer(Modifier.height(8.dp))
