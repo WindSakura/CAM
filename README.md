@@ -3,7 +3,7 @@
 面向摄影师、摄像师和剪辑师的跨平台本地素材导入与归档工具。  
 从存储卡、本地目录或网络共享扫描素材，实时预览归档路径，复制后逐文件进行 SHA-256 内容校验。
 
-**当前主线版本：`4.1.0` · Windows & macOS · Tauri v2 + Compose WasmJs (COUI) + Rust**
+**当前主线版本：`4.1.1` · Windows & macOS · Tauri v2 + Compose WasmJs (COUI) + Rust**
 
 [Releases](https://github.com/WindSakura/CAM/releases) ·
 [Actions 构建产物](https://github.com/WindSakura/CAM/actions) ·

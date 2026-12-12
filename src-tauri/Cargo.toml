@@ -1,6 +1,6 @@
 [package]
 name = "cam-tauri"
-version = "4.1.0"
+version = "4.1.1"
 description = "CAM - verified local media ingest (Tauri v2 + COUI WasmJs + Rust Engine)"
 authors = ["CAM"]
 edition = "2021"

@@ -1,5 +1,10 @@
 # 更新记录
 
+## 4.1.1 · 2026-12-12
+
+- **修复扫描与导入闪退（Critical）**：将 `start_scan` 与 `start_import` 中的 `tokio::task::spawn_blocking` 替换为 `tauri::async_runtime::spawn_blocking`，解决在同步 Tauri 命令（WebView2 FFI 回调线程）缺少 Tokio runtime 上下文时触发 `0xc0000409` 立即闪退的问题。
+- **元数据解析防崩溃加固**：修复 EXIF 日期含多字节 UTF-8 字符时的切片边界风险，并对 TIFF/JPEG/PNG 偏移及 QuickTime 时间戳计算全面启用安全溢出检查。
+
 ## 4.1.0 · 2026-12-12
 
 - **文件检索与扫描高效率化（Rust 引擎）**：

@@ -234,10 +234,7 @@ impl DateFormatCache {
 
 fn parse_exif_datetime(raw: &str) -> Option<i64> {
     let trimmed = raw.trim().trim_matches('"');
-    if trimmed.len() < 19 {
-        return None;
-    }
-    let slice = &trimmed[..19];
+    let slice = trimmed.get(..19)?;
     NaiveDateTime::parse_from_str(slice, "%Y:%m:%d %H:%M:%S")
         .or_else(|_| NaiveDateTime::parse_from_str(slice, "%Y-%m-%d %H:%M:%S"))
         .ok()
@@ -363,26 +360,33 @@ fn parse_tiff_exif_slice(tiff: &[u8]) -> (Option<i64>, Option<String>) {
 
     if let Some(count) = read_u16_endian(tiff, ifd0_offset, le) {
         let entries = (count as usize).min(256);
-        let base = ifd0_offset + 2;
-        for i in 0..entries {
-            let Some(entry) = tiff.get(base + i * 12..base + (i + 1) * 12) else {
-                break;
-            };
-            let Some(tag) = read_u16_endian(entry, 0, le) else {
-                break;
-            };
-            match tag {
-                0x0110 => model = read_ascii(entry),
-                0x8769 => {
-                    let field_type = read_u16_endian(entry, 2, le).unwrap_or(0);
-                    let cnt = read_u32_endian(entry, 4, le).unwrap_or(0);
-                    if matches!(field_type, 4 | 13) && cnt == 1 {
-                        exif_ifd_offset = read_u32_endian(entry, 8, le).map(|v| v as usize);
+        if let Some(base) = ifd0_offset.checked_add(2) {
+            for i in 0..entries {
+                let Some(start) = base.checked_add(i * 12) else {
+                    break;
+                };
+                let Some(end) = start.checked_add(12) else {
+                    break;
+                };
+                let Some(entry) = tiff.get(start..end) else {
+                    break;
+                };
+                let Some(tag) = read_u16_endian(entry, 0, le) else {
+                    break;
+                };
+                match tag {
+                    0x0110 => model = read_ascii(entry),
+                    0x8769 => {
+                        let field_type = read_u16_endian(entry, 2, le).unwrap_or(0);
+                        let cnt = read_u32_endian(entry, 4, le).unwrap_or(0);
+                        if matches!(field_type, 4 | 13) && cnt == 1 {
+                            exif_ifd_offset = read_u32_endian(entry, 8, le).map(|v| v as usize);
+                        }
                     }
+                    0x9003 if date_original.is_none() => date_original = read_ascii(entry),
+                    0x9004 if date_digitized.is_none() => date_digitized = read_ascii(entry),
+                    _ => {}
                 }
-                0x9003 if date_original.is_none() => date_original = read_ascii(entry),
-                0x9004 if date_digitized.is_none() => date_digitized = read_ascii(entry),
-                _ => {}
             }
         }
     }
@@ -390,25 +394,32 @@ fn parse_tiff_exif_slice(tiff: &[u8]) -> (Option<i64>, Option<String>) {
     if let Some(exif_off) = exif_ifd_offset {
         if let Some(count) = read_u16_endian(tiff, exif_off, le) {
             let entries = (count as usize).min(256);
-            let base = exif_off + 2;
-            for i in 0..entries {
-                let Some(entry) = tiff.get(base + i * 12..base + (i + 1) * 12) else {
-                    break;
-                };
-                let Some(tag) = read_u16_endian(entry, 0, le) else {
-                    break;
-                };
-                match tag {
-                    0x9003 => {
-                        date_original = read_ascii(entry);
-                        if date_original.is_some() {
-                            break;
+            if let Some(base) = exif_off.checked_add(2) {
+                for i in 0..entries {
+                    let Some(start) = base.checked_add(i * 12) else {
+                        break;
+                    };
+                    let Some(end) = start.checked_add(12) else {
+                        break;
+                    };
+                    let Some(entry) = tiff.get(start..end) else {
+                        break;
+                    };
+                    let Some(tag) = read_u16_endian(entry, 0, le) else {
+                        break;
+                    };
+                    match tag {
+                        0x9003 => {
+                            date_original = read_ascii(entry);
+                            if date_original.is_some() {
+                                break;
+                            }
                         }
+                        0x9004 if date_digitized.is_none() => {
+                            date_digitized = read_ascii(entry);
+                        }
+                        _ => {}
                     }
-                    0x9004 if date_digitized.is_none() => {
-                        date_digitized = read_ascii(entry);
-                    }
-                    _ => {}
                 }
             }
         }
@@ -441,7 +452,8 @@ fn parse_tiff_exif_file(file: &mut File, prefix: &[u8]) -> (Option<i64>, Option<
         let entries = count.min(256);
         let byte_len = entries * 12;
         out.resize(byte_len, 0);
-        if !read_range_from_prefix_or_file(file, prefix, ifd_offset + 2, out) {
+        let entries_start = ifd_offset.checked_add(2)?;
+        if !read_range_from_prefix_or_file(file, prefix, entries_start, out) {
             return None;
         }
         Some(entries)
@@ -576,7 +588,7 @@ fn parse_jpeg_exif_file(file: &mut File, prefix: &[u8]) -> (Option<i64>, Option<
             {
                 let tiff_pos = payload_pos + 6;
                 let tiff_len = payload_len - 6;
-                if tiff_pos + tiff_len as u64 <= prefix.len() as u64 {
+                if tiff_pos.checked_add(tiff_len as u64).is_some_and(|e| e <= prefix.len() as u64) {
                     let start = tiff_pos as usize;
                     return parse_tiff_exif_slice(&prefix[start..start + tiff_len]);
                 }
@@ -604,7 +616,7 @@ fn parse_png_exif_file(file: &mut File, prefix: &[u8]) -> (Option<i64>, Option<S
         let payload_pos = pos + 8;
         if kind == b"eXIf" && chunk_len >= 8 && chunk_len <= 2 * 1024 * 1024 {
             let len = chunk_len as usize;
-            if payload_pos + chunk_len <= prefix.len() as u64 {
+            if payload_pos.checked_add(chunk_len).is_some_and(|e| e <= prefix.len() as u64) {
                 let start = payload_pos as usize;
                 return parse_tiff_exif_slice(&prefix[start..start + len]);
             }
@@ -697,7 +709,7 @@ fn parse_mvhd_creation_ms(payload: &[u8], max_ms: i64) -> Option<i64> {
         _ => return None,
     };
     if secs > 0 {
-        let ms = (secs - 2_082_844_800i64) * 1000;
+        let ms = secs.checked_sub(2_082_844_800i64)?.checked_mul(1000)?;
         if ms >= 0 && ms < max_ms {
             return Some(ms);
         }
@@ -823,7 +835,10 @@ fn read_quicktime_date_with_buf(
             } else {
                 (raw_len, 8u64)
             };
-            if length < header || offset + length > end {
+            let Some(atom_end) = offset.checked_add(length) else {
+                break;
+            };
+            if length < header || atom_end > end {
                 break;
             }
             if atom_type == b"moov" {
@@ -841,13 +856,13 @@ fn read_quicktime_date_with_buf(
                             return Some(found);
                         }
                         if (inline_len as u64) == body_len {
-                            offset += length;
+                            offset = atom_end;
                             continue;
                         }
                     }
                 }
                 if let Some(found) =
-                    search(file, body_start, offset + length, depth + 1, max_ms, buf)
+                    search(file, body_start, atom_end, depth + 1, max_ms, buf)
                 {
                     return Some(found);
                 }
@@ -859,7 +874,7 @@ fn read_quicktime_date_with_buf(
                     return Some(found);
                 }
             }
-            offset += length;
+            offset = atom_end;
         }
         None
     }
@@ -2299,5 +2314,26 @@ mod tests {
         assert_eq!(err.as_deref(), Some("任务已取消"));
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn handles_malformed_utf8_and_overflow_metadata_without_panic() {
+        // Multi-byte UTF-8 string across byte index 19 must not panic.
+        assert_eq!(parse_exif_datetime("2025年06月15日 14:30:45"), None);
+        // Overflowing QuickTime version-1 mvhd timestamp must return None cleanly.
+        let mut bad_mvhd = [0u8; 16];
+        bad_mvhd[0] = 1;
+        bad_mvhd[4..12].copy_from_slice(&i64::MAX.to_be_bytes());
+        assert_eq!(parse_mvhd_creation_ms(&bad_mvhd, i64::MAX), None);
+        // Out-of-bounds TIFF IFD0 offset must return (None, None).
+        let bad_tiff = [b'I', b'I', 0x2A, 0x00, 0xFF, 0xFF, 0xFF, 0xFF];
+        assert_eq!(parse_tiff_exif_slice(&bad_tiff), (None, None));
+        // Non-Tokio thread calling tauri::async_runtime::spawn_blocking must succeed without panic.
+        let val = std::thread::spawn(|| {
+            tauri::async_runtime::block_on(tauri::async_runtime::spawn_blocking(|| 42usize)).unwrap()
+        })
+        .join()
+        .unwrap();
+        assert_eq!(val, 42);
     }
 }

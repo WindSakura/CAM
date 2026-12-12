@@ -217,7 +217,7 @@ impl CamService {
         self.publish(&app);
 
         let svc = self.clone();
-        tokio::task::spawn_blocking(move || {
+        tauri::async_runtime::spawn_blocking(move || {
             let app_emit = app.clone();
             let res = scan_media(&source, &svc.cancel_flag, move |act| {
                 let _ = app_emit.emit("cam://activity", &act);
@@ -273,7 +273,7 @@ impl CamService {
         self.publish(&app);
 
         let svc = self.clone();
-        tokio::task::spawn_blocking(move || {
+        tauri::async_runtime::spawn_blocking(move || {
             let app_emit = app.clone();
             let report = execute_import(&plan, &manifests_dir, &svc.cancel_flag, move |act| {
                 let _ = app_emit.emit("cam://activity", &act);
