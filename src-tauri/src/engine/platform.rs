@@ -14,10 +14,7 @@ pub fn data_directory() -> PathBuf {
     std::env::temp_dir().join("CAM-COUI")
 }
 
-pub fn is_symlink_or_reparse(path: &Path) -> bool {
-    let Ok(meta) = std::fs::symlink_metadata(path) else {
-        return false;
-    };
+pub fn metadata_is_symlink_or_reparse(meta: &std::fs::Metadata) -> bool {
     if meta.file_type().is_symlink() {
         return true;
     }
@@ -30,6 +27,13 @@ pub fn is_symlink_or_reparse(path: &Path) -> bool {
         }
     }
     false
+}
+
+pub fn is_symlink_or_reparse(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    metadata_is_symlink_or_reparse(&meta)
 }
 
 /// Atomically publishes `temp_file` to `destination` without ever overwriting an existing file.

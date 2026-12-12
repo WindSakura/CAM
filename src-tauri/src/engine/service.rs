@@ -1,4 +1,4 @@
-use crate::engine::core::{build_batches, build_plan, execute_import, scan_media};
+use crate::engine::core::{build_batches, build_plan_refs, execute_import, scan_media};
 use crate::engine::models::*;
 use crate::engine::platform::{data_directory, list_drives};
 use chrono::Local;
@@ -96,9 +96,14 @@ impl CamService {
         }
     }
 
-    pub fn publish(&self, app: &AppHandle) {
+    pub fn publish_snapshot(&self, app: &AppHandle) -> EngineState {
         let snap = self.snapshot();
         let _ = app.emit("cam://state", &snap);
+        snap
+    }
+
+    pub fn publish(&self, app: &AppHandle) {
+        let _ = self.publish_snapshot(app);
     }
 
     pub fn initialize(&self, app: &AppHandle) -> EngineState {
@@ -127,9 +132,7 @@ impl CamService {
             }
             g.drives = list_drives();
         }
-        let snap = self.snapshot();
-        let _ = app.emit("cam://state", &snap);
-        snap
+        self.publish_snapshot(app)
     }
 
     pub fn refresh_drives(&self, app: &AppHandle) -> EngineState {
@@ -137,8 +140,7 @@ impl CamService {
             let mut g = self.inner.lock().unwrap();
             g.drives = list_drives();
         }
-        self.publish(app);
-        self.snapshot()
+        self.publish_snapshot(app)
     }
 
     pub fn update_settings(&self, app: &AppHandle, mut next: AppSettings) -> EngineState {
@@ -154,8 +156,7 @@ impl CamService {
             }
         }
         self.recompute_plan();
-        self.publish(app);
-        self.snapshot()
+        self.publish_snapshot(app)
     }
 
     pub fn select(&self, app: &AppHandle, ids: Vec<String>, checked: bool) -> EngineState {
@@ -170,8 +171,7 @@ impl CamService {
             }
         }
         self.recompute_plan();
-        self.publish(app);
-        self.snapshot()
+        self.publish_snapshot(app)
     }
 
     pub fn recompute_plan(&self) {
@@ -180,16 +180,15 @@ impl CamService {
         if !g.scanned {
             return;
         }
-        let chosen: Vec<MediaFile> = g
+        let chosen: Vec<&MediaFile> = g
             .files
             .iter()
             .filter(|f| g.selected_ids.contains(&f.id) && g.settings.categories.contains(&f.category))
-            .cloned()
             .collect();
         if chosen.is_empty() {
             return;
         }
-        match build_plan(&g.source, &chosen, &g.settings) {
+        match build_plan_refs(&g.source, &chosen, &g.settings) {
             Ok(p) => {
                 g.plan = Some(p);
                 g.error = None;

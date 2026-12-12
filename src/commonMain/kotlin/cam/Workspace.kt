@@ -62,8 +62,9 @@ private fun SourcePanel(c: CamController) {
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text("素材来源", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                val totalSourceBytes = remember(state.files) { state.files.sumOf { it.size } }
                 Label(
-                    if (state.scanned) "${state.files.size} 个素材  ·  ${bytes(state.files.sumOf { it.size })}"
+                    if (state.scanned) "${state.files.size} 个素材  ·  ${bytes(totalSourceBytes)}"
                     else "存储卡、移动硬盘、本地文件夹或网络共享"
                 )
             }
@@ -111,12 +112,13 @@ private fun SourcePanel(c: CamController) {
 @Composable
 private fun BatchPanel(c: CamController, modifier: Modifier) {
     val sourceFiles = c.state.files
-    val allowed = c.settings.categories
-    val files = remember(sourceFiles, allowed) { sourceFiles.filter { it.category in allowed } }
+    val allowedSet = remember(c.settings.categories) { c.settings.categories.toSet() }
+    val files = remember(sourceFiles, allowedSet) { sourceFiles.filter { it.category in allowedSet } }
+    val selectedSet = remember(c.state.selectedIds) { c.state.selectedIds.toSet() }
     MediaBrowser(
         files = files,
         batches = c.state.batches,
-        selected = c.state.selectedIds.toSet(),
+        selected = selectedSet,
         scanned = c.state.scanned,
         scanning = c.operation == "scan",
         enabled = c.ready && !c.busy && !c.closing,
