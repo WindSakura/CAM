@@ -56,7 +56,7 @@ private fun SourcePanel(c: CamController) {
     val drives = state.drives
     Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).background(COUITheme.colorScheme.containerTheme, SquircleShape(COUIRoundCorner.M)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(36.dp).background(LocalCamColors.current.selected, SquircleShape(COUIRoundCorner.M)), contentAlignment = Alignment.Center) {
                 CamIcon("card", Modifier.size(20.dp))
             }
             Spacer(Modifier.width(11.dp))
@@ -96,20 +96,25 @@ private fun SourcePanel(c: CamController) {
             )
             Action("扫描", enabled = c.ready && !c.busy && draft.isNotBlank()) { c.scan(draft) }
             if (drives.isNotEmpty()) {
+                val matchedDrive = drives.firstOrNull { it.path.equals(source, ignoreCase = true) }?.path ?: ""
+                val driveOptions = buildList {
+                    if (matchedDrive.isEmpty()) add("" to "选择已连接设备")
+                    drives.forEach { drive ->
+                        val detail = when {
+                            drive.label.isNotBlank() -> "${drive.path} ${drive.label}"
+                            drive.total != null -> "${drive.path} · ${bytes(drive.total)}"
+                            else -> drive.path
+                        }
+                        add(drive.path to detail.trim())
+                    }
+                }
                 Box(Modifier.width(260.dp)) {
                     Choice(
                         title = "存储设备",
-                        options = drives.map { drive ->
-                            val detail = when {
-                                drive.label.isNotBlank() -> "${drive.path} ${drive.label}"
-                                drive.total != null -> "${drive.path} · ${bytes(drive.total)}"
-                                else -> drive.path
-                            }
-                            drive.path to detail.trim()
-                        },
-                        selected = source,
+                        options = driveOptions,
+                        selected = matchedDrive,
                         enabled = !c.busy && c.ready,
-                        onSelect = c::scan,
+                        onSelect = { picked -> if (picked.isNotBlank()) c.scan(picked) },
                     )
                 }
             }

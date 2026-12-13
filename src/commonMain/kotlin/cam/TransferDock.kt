@@ -150,15 +150,15 @@ fun TransferDock(state: TransferDockState, reduceMotion: Boolean, onAction: (Doc
     val p = LocalCamColors.current
     val scheme = COUITheme.colorScheme
     val (statusColor, statusBg) = when (state.tone) {
-        DockTone.Success -> scheme.success to scheme.containerGreen
-        DockTone.Warning -> scheme.error to scheme.containerRed
-        DockTone.Neutral -> scheme.primary to scheme.containerTheme
+        DockTone.Success -> p.success to p.successContainer
+        DockTone.Warning -> p.danger to p.dangerContainer
+        DockTone.Neutral -> p.accent to p.selected
     }
     val dockRadius = COUIRoundCorner.XL
     val dockShape = SquircleShape(dockRadius)
     FloatingToolbar(
         modifier = Modifier.fillMaxWidth()
-            .border(1.dp, scheme.outline, dockShape)
+            .border(1.dp, scheme.divider, dockShape)
             .testTag("transfer-dock"),
         materialEffect = false,
         color = scheme.cardBackground,

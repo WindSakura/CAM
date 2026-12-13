@@ -14,6 +14,7 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 
 @Composable
 fun ImportJourney(readiness: ImportReadiness) {
+    val p = LocalCamColors.current
     val scheme = COUITheme.colorScheme
     val shape = SquircleShape(COUIRoundCorner.M)
     Row(Modifier.fillMaxWidth().testTag("import-journey"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -21,7 +22,7 @@ fun ImportJourney(readiness: ImportReadiness) {
             val active = index == readiness.stage
             val passed = index < readiness.stage
             val container = when {
-                active -> scheme.containerTheme
+                active -> p.selected
                 passed -> scheme.container8
                 else -> scheme.container4
             }

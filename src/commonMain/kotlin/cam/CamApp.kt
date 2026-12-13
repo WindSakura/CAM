@@ -83,7 +83,7 @@ fun CamApp(controller: CamController) {
                     modifier = Modifier.fillMaxWidth(),
                     onClose = { controller.clearError() },
                     colors = TopTipsDefaults.topTipsColors(
-                        containerColor = scheme.containerRed,
+                        containerColor = p.dangerContainer,
                         contentColor = scheme.labelPrimary,
                         closeButtonColor = scheme.container8,
                         closeIconColor = scheme.labelSecondary,

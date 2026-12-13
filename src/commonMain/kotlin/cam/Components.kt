@@ -121,17 +121,12 @@ fun Action(
     val colors = if (primary) {
         ButtonDefaults.textButtonColorsPrimary(
             color = scheme.primary,
-            disabledColor = scheme.containerTheme,
+            disabledColor = scheme.secondaryButton,
             textColor = scheme.onPrimary,
-            disabledTextColor = scheme.labelTheme,
+            disabledTextColor = scheme.labelSecondary,
         )
     } else {
-        ButtonDefaults.textButtonColors(
-            color = scheme.secondaryButton,
-            disabledColor = scheme.disabledSecondaryButton,
-            textColor = scheme.labelPrimary,
-            disabledTextColor = scheme.disabledOnSecondaryButton,
-        )
+        ButtonDefaults.textButtonColors()
     }
     TextButton(
         text = text,
@@ -197,7 +192,7 @@ fun Choice(
             .heightIn(min = 40.dp, max = if (summary == null) 40.dp else Dp.Unspecified)
             .clip(shape)
             .background(scheme.container8, shape)
-            .border(1.dp, scheme.outline, shape),
+            .border(1.dp, scheme.divider, shape),
         contentAlignment = Alignment.Center,
     ) {
         WindowDropdownPreference(
@@ -266,11 +261,11 @@ fun ScrollColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope
 
 @Composable
 fun Badge(text: String, color: Color = LocalCamColors.current.accent) {
-    val scheme = COUITheme.colorScheme
+    val p = LocalCamColors.current
     val container = when (color) {
-        scheme.success -> scheme.containerGreen
-        scheme.error -> scheme.containerRed
-        else -> scheme.containerTheme
+        p.success -> p.successContainer
+        p.danger -> p.dangerContainer
+        else -> p.selected
     }
     TagView(
         text = text,
@@ -287,17 +282,17 @@ fun EmptyContent(title: String, summary: String, icon: String = "card") {
     EmptyState(
         title = title,
         subtitle = summary,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        sizeType = EmptyStateSizeType.Small,
-        illustrationWidth = 52.dp,
-        illustrationHeight = 52.dp,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        sizeType = EmptyStateSizeType.Medium,
+        illustrationWidth = 56.dp,
+        illustrationHeight = 56.dp,
         colors = EmptyStateDefaults.emptyStateColors(),
         illustration = {
             Box(
-                Modifier.size(52.dp).background(scheme.container8, SquircleShape(COUIRoundCorner.L)),
+                Modifier.size(56.dp).background(scheme.container8, SquircleShape(COUIRoundCorner.L)),
                 contentAlignment = Alignment.Center,
             ) {
-                CamIcon(icon, Modifier.size(26.dp))
+                CamIcon(icon, Modifier.size(28.dp))
             }
         },
     )

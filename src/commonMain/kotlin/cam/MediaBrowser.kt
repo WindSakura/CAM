@@ -263,23 +263,24 @@ fun MediaBrowser(
             }
         }
         if (visible.isEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            EmptyContent(
-                when {
-                    scanning -> "正在查找素材"
-                    files.isNotEmpty() -> "没有匹配的素材"
-                    totalSourceCount > 0 -> "当前导入类别没有素材"
-                    scanned -> "这个来源没有识别到素材"
-                    else -> "先选择素材来源"
-                },
-                when {
-                    scanning -> "扫描在本机进行，可以随时取消。"
-                    files.isNotEmpty() -> "修改关键词或清除筛选；已选素材保持不变。"
-                    totalSourceCount > 0 -> "在导入配置中勾选照片、视频或其他类别。"
-                    scanned -> "检查所选目录，或选择另一张存储卡。"
-                    else -> "支持照片、RAW、视频、代理与附属文件。"
-                },
-            )
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyContent(
+                    when {
+                        scanning -> "正在查找素材"
+                        files.isNotEmpty() -> "没有匹配的素材"
+                        totalSourceCount > 0 -> "当前导入类别没有素材"
+                        scanned -> "这个来源没有识别到素材"
+                        else -> "先选择素材来源"
+                    },
+                    when {
+                        scanning -> "扫描在本机进行，可以随时取消。"
+                        files.isNotEmpty() -> "修改关键词或清除筛选；已选素材保持不变。"
+                        totalSourceCount > 0 -> "在导入配置中勾选照片、视频或其他类别。"
+                        scanned -> "检查所选目录，或选择另一张存储卡。"
+                        else -> "支持照片、RAW、视频、代理与附属文件。"
+                    },
+                )
+            }
         } else {
             Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = LocalCamColors.current.line.copy(alpha = 0.65f))
