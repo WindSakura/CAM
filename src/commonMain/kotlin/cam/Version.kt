@@ -1,3 +1,3 @@
 package cam
 
-const val camVersion = "4.2.1"
+const val camVersion = "4.2.2"

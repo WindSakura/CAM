@@ -1,5 +1,10 @@
 # 更新记录
 
+## 4.2.2 · 2026-12-13
+
+- **修复冷启动状态角标乱码（`□□□`）**：绕开 COUI 2.1.0 `TagView` 内部构造 `TextStyle` 时漏传 `fontFamily` 的上游缺陷，`Badge` 改用 `SquircleShape(COUIRoundCorner.S)` + 绑定内嵌 `MiSans` 的 `COUITheme.textStyles.tag`，彻底消除 WasmJs 离线冷启动首帧出现三个方块的问题。
+- **提升次级按钮禁用态可读性**：统一为 `Action(primary = false)` 设置 `disabledTextColor = scheme.labelSecondary.copy(alpha = 0.72f)`，解决深色模式下禁用态「扫描」「绑定当前设备名」「上移」文字偏暗的问题。
+
 ## 4.2.1 · 2026-12-13
 
 - **修复 COUI 容器色同色隐身问题**：将误用的实心饱和色 `containerTheme` / `containerRed` / `containerGreen` 替换为基于 `COUITheme.colorScheme` 的柔和半透明语义容器底，修复底部栏禁用主按钮、状态徽章、步骤序号、侧边栏选中态与图标框出现蓝底蓝字/图标隐身的问题。

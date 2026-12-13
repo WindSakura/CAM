@@ -126,7 +126,9 @@ fun Action(
             disabledTextColor = scheme.labelSecondary,
         )
     } else {
-        ButtonDefaults.textButtonColors()
+        ButtonDefaults.textButtonColors(
+            disabledTextColor = scheme.labelSecondary.copy(alpha = 0.72f),
+        )
     }
     TextButton(
         text = text,
@@ -267,13 +269,20 @@ fun Badge(text: String, color: Color = LocalCamColors.current.accent) {
         p.danger -> p.dangerContainer
         else -> p.selected
     }
-    TagView(
-        text = text,
-        colors = TagViewDefaults.tagViewColors(
-            containerColor = container,
-            contentColor = color,
-        ),
-    )
+    Box(
+        modifier = Modifier
+            .background(container, SquircleShape(COUIRoundCorner.S))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = COUITheme.textStyles.tag,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable
