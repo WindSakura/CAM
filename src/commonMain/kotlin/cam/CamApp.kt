@@ -14,6 +14,7 @@ import io.github.suqi8.coui.kmp.basic.TopTips
 import io.github.suqi8.coui.kmp.basic.TopTipsDefaults
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.window.WindowDialog
+import kotlinx.coroutines.delay
 
 @Composable
 fun CamAppRoot(bridge: PlatformBridge) {
@@ -58,6 +59,11 @@ fun CamAppRoot(bridge: PlatformBridge) {
 @Composable
 fun CamApp(controller: CamController) {
     val p = LocalCamColors.current
+    LaunchedEffect(controller.notice) {
+        val current = controller.notice ?: return@LaunchedEffect
+        delay(if (current.length > 120) 9000 else 5000)
+        if (controller.notice == current) controller.notice = null
+    }
     Column(
         Modifier.fillMaxSize().background(p.canvas)
             .padding(start = 24.dp, end = 24.dp, top = 18.dp)
