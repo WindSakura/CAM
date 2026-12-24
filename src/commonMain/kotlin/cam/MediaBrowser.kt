@@ -254,10 +254,10 @@ fun MediaBrowser(
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Label("显示 ${visible.size} / ${uniqueFiles.size} 个", Modifier.weight(1f))
-                if (query.isNotBlank() || narrowed) {
+            if (narrowed) {
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Label("显示 ${visible.size} / ${uniqueFiles.size} 个", Modifier.weight(1f))
                     Text(
                         "清除筛选",
                         style = COUITheme.textStyles.description,
