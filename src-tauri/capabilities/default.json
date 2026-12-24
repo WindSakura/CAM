@@ -4,9 +4,7 @@
   "description": "Default desktop capabilities for CAM",
   "windows": ["main"],
   "permissions": [
-    "core:default",
-    "dialog:default",
-    "opener:default",
-    "clipboard-manager:default"
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
   ]
 }
