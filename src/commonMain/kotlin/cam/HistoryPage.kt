@@ -343,7 +343,9 @@ private fun LogPanel(
             ) {
                 if (session.lines.isEmpty()) {
                     item(key = "empty-session-log", contentType = "status") {
-                        Label("本次会话暂无日志。完成扫描或开始导入后在这里查看。")
+                        Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                            EmptyContent("暂无会话日志", "完成扫描或开始导入后，运行日志会显示在这里。", icon = "log")
+                        }
                     }
                 }
                 items(session.lines.size, key = { "session:$it:${session.lines[it]}" }, contentType = { "log" }) { index ->
@@ -368,9 +370,8 @@ private fun LogPanel(
             ) {
                 if (selected == null) {
                     item(key = "detail-none", contentType = "status") {
-                        Column {
-                            Spacer(Modifier.height(12.dp))
-                            Label("没有可显示的导入记录。")
+                        Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                            EmptyContent("暂无导入明细", "完成导入后在这里查看每个文件的校验结果。", icon = "file")
                         }
                     }
                 } else {
@@ -395,6 +396,7 @@ private fun LogPanel(
                         }
                     }
                     item(key = "detail-actions:${selected.id}", contentType = "status") {
+                        val archivable = selected.status == "completed" && selected.manifestSaved
                         Column {
                             Spacer(Modifier.height(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -403,6 +405,10 @@ private fun LogPanel(
                                     compact = true,
                                     enabled = selected.root.isNotBlank(),
                                 ) { c.openDirectory(selected.root) }
+                                if (archivable) {
+                                    Action("从主盘备份…", enabled = archiveReady, compact = true) { c.backup(selected.id) }
+                                    Action("导出报告", enabled = archiveReady, compact = true) { c.exportReports(selected.id) }
+                                }
                                 if (unfinishedCount > 0) {
                                     Action(
                                         if (filteringUnfinished) "显示全部文件" else "查看未完成文件（$unfinishedCount）",
@@ -411,21 +417,11 @@ private fun LogPanel(
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(12.dp))
-                        }
-                    }
-                    if (selected.status == "completed" && selected.manifestSaved) {
-                        item(key = "detail-archive:${selected.id}", contentType = "status") {
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Action("从主盘备份…", enabled = archiveReady, compact = true) { c.backup(selected.id) }
-                                    Action("导出报告", enabled = archiveReady, compact = true) { c.exportReports(selected.id) }
-                                }
+                            if (archivable) {
                                 Spacer(Modifier.height(6.dp))
-                                Label("从主盘备份：选择独立备份目录，仅从主盘重读。导出报告：在主盘生成 PDF、TXT、SHA-256、MHL 1.1，并重新校验。")
-                                Label("仅主动触发，均基于整条任务。")
-                                Spacer(Modifier.height(12.dp))
+                                Label("备份从主盘重读并写入独立目录；报告在主盘生成 PDF、TXT、SHA-256、MHL 1.1 并重新校验。")
                             }
+                            Spacer(Modifier.height(12.dp))
                         }
                     }
                     item(key = "detail-header", contentType = "status") {
@@ -515,7 +511,13 @@ private fun HistoryPanel(
             contentPadding = PaddingValues(bottom = pageEdgeClearance),
         ) {
             if (visibleHistory.isEmpty()) item(key = "empty-history", contentType = "status") {
-                Label(if (totalCount == 0) "暂无导入记录" else "没有未完成的导入记录")
+                Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                    if (totalCount == 0) {
+                        EmptyContent("暂无导入记录", "完成一次导入后，这里会保留最近 100 次任务记录。", icon = "log")
+                    } else {
+                        EmptyContent("没有未完成的导入记录", "取消“仅看未完成”筛选即可查看全部记录。", icon = "check")
+                    }
+                }
             }
             items(visibleHistory, key = { it.id }, contentType = { "history" }) { item ->
                 HistoryCard(item, item.id == selectedId) { unfinished -> onSelect(item, unfinished) }
