@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 pub const APP_VERSION: &str = "4.2.2";
 
@@ -18,6 +19,10 @@ pub struct ArchiveRules {
     pub rename_lrf: bool,
     #[serde(default)]
     pub filename: String,
+    #[serde(default = "default_true")]
+    pub preserve_sequences: bool,
+    #[serde(default)]
+    pub flatten_proxies: bool,
 }
 
 impl Default for ArchiveRules {
@@ -29,6 +34,8 @@ impl Default for ArchiveRules {
             separate_sidecars: true,
             rename_lrf: false,
             filename: String::new(),
+            preserve_sequences: true,
+            flatten_proxies: false,
         }
     }
 }
@@ -58,6 +65,8 @@ pub struct AppSettings {
     pub external_fast_copy_path: String,
     #[serde(default = "default_theme_mode")]
     pub theme_mode: String,
+    #[serde(default)]
+    pub watch_cards: bool,
 }
 
 impl Default for AppSettings {
@@ -74,6 +83,7 @@ impl Default for AppSettings {
             copy_mode: default_copy_mode(),
             external_fast_copy_path: String::new(),
             theme_mode: default_theme_mode(),
+            watch_cards: false,
         }
     }
 }
@@ -117,6 +127,12 @@ pub struct DriveInfo {
     pub total: Option<u64>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DestinationSpace {
+    pub free_bytes: Option<u64>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanEntry {
@@ -138,7 +154,7 @@ pub struct ArchivePlan {
     pub entries: Vec<PlanEntry>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportEntry {
     pub source: String,
@@ -149,7 +165,7 @@ pub struct ReportEntry {
     pub error: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportReport {
     pub id: String,
@@ -162,10 +178,102 @@ pub struct ImportReport {
     pub entries: Vec<ReportEntry>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportSummary {
+    pub id: String,
+    pub status: String,
+    pub started: String,
+    pub finished: String,
+    pub root: String,
+    pub engine: String,
+    pub manifest_path: String,
+    #[serde(default = "default_true")]
+    pub manifest_saved: bool,
+    pub entry_count: usize,
+    pub success_count: usize,
+    pub skipped_count: usize,
+    pub failed_count: usize,
+    pub cancelled_count: usize,
+    #[serde(default)]
+    pub copied_count: Option<usize>,
+    #[serde(default)]
+    pub verified_count: Option<usize>,
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub total_bytes: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportSummaryContext {
+    pub source: Option<String>,
+    pub total_bytes: u64,
+}
+
+impl ImportSummary {
+    pub fn unsaved(report: &ImportReport, context: Option<&ImportSummaryContext>) -> Self {
+        let mut summary = Self::from(report);
+        summary.manifest_saved = false;
+        if let Some(context) = context {
+            summary.apply_context(context);
+        }
+        summary
+    }
+
+    pub fn recorded(report: &ImportReport, context: &ImportSummaryContext) -> Self {
+        let mut summary = Self::from(report);
+        summary.apply_context(context);
+        summary
+    }
+
+    fn apply_context(&mut self, context: &ImportSummaryContext) {
+        self.copied_count = Some(self.success_count);
+        self.verified_count = Some(self.success_count + self.skipped_count);
+        self.source = context.source.clone();
+        self.total_bytes = Some(context.total_bytes);
+    }
+}
+
+impl From<&ImportReport> for ImportSummary {
+    fn from(report: &ImportReport) -> Self {
+        let mut summary = Self {
+            id: report.id.clone(),
+            status: report.status.clone(),
+            started: report.started.clone(),
+            finished: report.finished.clone(),
+            root: report.root.clone(),
+            engine: report.engine.clone(),
+            manifest_path: report.manifest_path.clone(),
+            manifest_saved: true,
+            entry_count: report.entries.len(),
+            success_count: 0,
+            skipped_count: 0,
+            failed_count: 0,
+            cancelled_count: 0,
+            copied_count: None,
+            verified_count: None,
+            source: None,
+            total_bytes: None,
+        };
+        for entry in &report.entries {
+            match entry.status.as_str() {
+                "success" => summary.success_count += 1,
+                "skipped" => summary.skipped_count += 1,
+                "failed" => summary.failed_count += 1,
+                "cancelled" => summary.cancelled_count += 1,
+                _ => {}
+            }
+        }
+        summary
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferActivity {
     pub kind: String,
+    pub operation_id: u64,
     pub label: String,
     pub current: String,
     pub index: usize,
@@ -186,22 +294,24 @@ pub struct EngineState {
     pub protocol: i32,
     pub os: String,
     pub data_directory: String,
+    pub sequence: u64,
     pub settings: AppSettings,
     pub source: String,
     pub operation: String,
+    pub operation_id: u64,
     pub cancel_requested: bool,
     pub error: Option<String>,
     pub scanned: bool,
-    pub scan_warnings: Vec<String>,
-    pub files: Vec<MediaFile>,
+    pub scan_warnings: Arc<Vec<String>>,
+    pub files: Arc<Vec<MediaFile>>,
     pub selected_ids: Vec<String>,
     pub selected_count: usize,
     pub selected_bytes: u64,
-    pub batches: Vec<MediaBatch>,
-    pub drives: Vec<DriveInfo>,
-    pub plan: Option<ArchivePlan>,
-    pub report: Option<ImportReport>,
-    pub history: Vec<ImportReport>,
+    pub batches: Arc<Vec<MediaBatch>>,
+    pub drives: Arc<Vec<DriveInfo>>,
+    pub plan: Option<Arc<ArchivePlan>>,
+    pub report: Option<Arc<ImportReport>>,
+    pub history: Arc<Vec<ImportSummary>>,
     pub logs: Vec<String>,
 }
 
