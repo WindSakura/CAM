@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "tauri": "tauri",
-    "dev:ui": ".\\gradlew.bat wasmJsBrowserDevelopmentRun",
-    "build:ui": ".\\gradlew.bat wasmJsBrowserDistribution",
+    "dev:ui": "node scripts/gradle.mjs wasmJsBrowserDevelopmentRun",
+    "build:ui": "node scripts/gradle.mjs wasmJsBrowserDistribution",
     "dev": "tauri dev",
     "build": "tauri build"
   },

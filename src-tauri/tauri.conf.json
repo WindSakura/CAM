@@ -4,8 +4,10 @@
   "version": "4.2.2",
   "identifier": "com.cam.desktop",
   "build": {
+    "beforeDevCommand": "pnpm run dev:ui",
+    "beforeBuildCommand": "pnpm run build:ui",
     "devUrl": "http://localhost:8080",
-    "frontendDist": "../dist-dev"
+    "frontendDist": "../build/dist/wasmJs/productionExecutable"
   },
   "app": {
     "withGlobalTauri": true,
