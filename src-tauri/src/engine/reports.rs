@@ -348,18 +348,14 @@ fn publish_reports(
             return Err(error);
         }
         drop(staged);
-        let mut message = format!(
-            "报告已导出到 {}（前缀 {}）：{}",
-            root_path.display(),
-            prefix,
-            names.join("、")
-        );
         let success = contents_success_count(report);
         let skipped = report.entries.len().saturating_sub(success);
         let duplicate_count = report.entries.len().saturating_sub(physical_count);
-        let _ = write!(
-            &mut message,
-            "；共 {} 条文件记录（成功 {}，跳过 {}），物理文件 {} 个",
+        let mut message = format!(
+            "报告已导出到 {}（{} 个文件，前缀 {}）；共 {} 条文件记录（成功 {}，跳过 {}），物理文件 {} 个",
+            root_path.display(),
+            names.len(),
+            prefix,
             report.entries.len(),
             success,
             skipped,
