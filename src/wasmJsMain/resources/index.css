@@ -7,3 +7,10 @@ body {
     overflow: hidden;
     background: #f3f5f8;
 }
+
+@media (prefers-color-scheme: dark) {
+    html, body {
+        color-scheme: dark;
+        background: #15171b;
+    }
+}

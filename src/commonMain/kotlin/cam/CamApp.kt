@@ -18,13 +18,15 @@ import io.github.suqi8.coui.kmp.window.WindowDialog
 @Composable
 fun CamAppRoot(bridge: PlatformBridge) {
     val scope = rememberCoroutineScope()
-    val controller = remember { CamController(scope, bridge) }
-    LaunchedEffect(Unit) { controller.start() }
+    val controller = remember(bridge) { CamController(scope, bridge) }
+    val themeMode by remember(controller) { derivedStateOf { controller.settings.themeMode } }
+    LaunchedEffect(controller) { controller.start() }
 
-    CamTheme(controller.settings.themeMode) {
+    CamTheme(themeMode) {
         val colors = LocalCamColors.current
         LaunchedEffect(colors.dark) { controller.syncWindowTheme(colors.dark) }
         CamApp(controller)
+        val saveError = controller.closeSaveError
         WindowDialog(
             show = controller.confirmClose,
             title = "停止任务并退出？",
@@ -36,45 +38,60 @@ fun CamAppRoot(bridge: PlatformBridge) {
                 Action("停止并退出", primary = true, modifier = Modifier.weight(1f)) { controller.closeApp() }
             }
         }
+        if (saveError != null) {
+            WindowDialog(
+                show = true,
+                title = "无法保存设置",
+                summary = saveError,
+                onDismissRequest = controller::dismissClose,
+            ) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Action("重试保存并退出", primary = true, modifier = Modifier.fillMaxWidth()) { controller.closeApp() }
+                    Action("放弃未保存设置并退出", modifier = Modifier.fillMaxWidth()) { controller.closeApp(discardSettings = true) }
+                    Action("返回", modifier = Modifier.fillMaxWidth(), onClick = controller::dismissClose)
+                }
+            }
+        }
     }
 }
 
 @Composable
 fun CamApp(controller: CamController) {
     val p = LocalCamColors.current
-    Row(
-        Modifier.fillMaxSize().background(p.canvas).onPreviewKeyEvent {
-            val modifierPressed = if (controller.isMacOs) it.isMetaPressed else it.isCtrlPressed
-            if (it.type == KeyEventType.KeyDown && modifierPressed) {
-                when (it.key) {
-                    Key.O -> { if (!controller.busy) controller.chooseDirectory(controller::scan); true }
-                    Key.Enter -> { controller.importFiles(); true }
+    Column(
+        Modifier.fillMaxSize().background(p.canvas)
+            .padding(start = 24.dp, end = 24.dp, top = 18.dp)
+            .onPreviewKeyEvent {
+                val modifierPressed = if (controller.isMacOs) it.isMetaPressed else it.isCtrlPressed
+                if (it.type != KeyEventType.KeyDown || !modifierPressed || !controller.canUseImportShortcuts) {
+                    false
+                } else when {
+                    it.key == Key.O -> {
+                        controller.chooseDirectory(controller::scan)
+                        true
+                    }
+                    it.key == Key.Enter && controller.canStart -> {
+                        controller.importFiles()
+                        true
+                    }
                     else -> false
                 }
-            } else false
-        },
+            },
     ) {
-        CamSidebar(controller.page, controller.reduceMotion) { controller.page = it }
-        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 14.dp)) {
-            val titles = listOf("素材导入", "存储结构", "传输记录", "软件设置")
-            val summaries = listOf(
-                "从存储卡到素材库，每一份文件都经过校验。",
-                "让每次拍摄都有清晰、可追溯的位置。",
-                "查看文件级结果、校验记录与导入清单。",
-                "按你的设备和工作方式配置 CAM。",
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(titles[controller.page], style = COUITheme.textStyles.headlineM, color = p.ink)
-                    Spacer(Modifier.height(2.dp))
-                    Label(summaries[controller.page])
-                }
-                if (controller.page == 0) Action(
-                    "选择素材来源",
-                    enabled = controller.ready && !controller.busy && !controller.closing,
-                    primary = true,
-                ) { controller.chooseDirectory(controller::scan) }
+        val currentPage = CamPage.entries[controller.page]
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(currentPage.title, style = COUITheme.textStyles.headlineM, color = p.ink)
+                Spacer(Modifier.height(2.dp))
+                Label(currentPage.summary)
             }
+            Spacer(Modifier.width(16.dp))
+            Box(
+                Modifier.widthIn(max = 1200.dp).fillMaxWidth(0.68f),
+                contentAlignment = Alignment.CenterEnd,
+            ) { TransferDock(controller) }
+        }
+        Column(Modifier.weight(1f).fillMaxWidth()) {
             Spacer(Modifier.height(14.dp))
             controller.error?.let { error ->
                 val scheme = COUITheme.colorScheme
@@ -91,23 +108,39 @@ fun CamApp(controller: CamController) {
                 )
                 Spacer(Modifier.height(12.dp))
             }
-            BottomEdgeBlur(Modifier.weight(1f).fillMaxWidth()) {
+            controller.notice?.let { notice ->
+                val scheme = COUITheme.colorScheme
+                TopTips(
+                    text = notice,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClose = { controller.notice = null },
+                    colors = TopTipsDefaults.topTipsColors(
+                        containerColor = p.selected,
+                        contentColor = scheme.labelPrimary,
+                        closeButtonColor = scheme.container8,
+                        closeIconColor = scheme.labelSecondary,
+                    ),
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+            BottomEdgeFade(Modifier.weight(1f).fillMaxWidth()) {
                 Crossfade(
-                    targetState = controller.page,
+                    targetState = currentPage,
                     modifier = Modifier.fillMaxSize(),
                     animationSpec = tween(if (controller.reduceMotion) 0 else 150),
                     label = "page",
                 ) { page ->
                     when (page) {
-                        0 -> Workspace(controller)
-                        1 -> StructurePage(controller)
-                        2 -> HistoryPage(controller)
-                        3 -> SettingsPage(controller)
+                        CamPage.Import -> Workspace(controller)
+                        CamPage.Structure -> StructurePage(controller)
+                        CamPage.History -> HistoryPage(controller)
+                        CamPage.Settings -> SettingsPage(controller)
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth()) { TransferDock(controller) }
+        }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            BottomNavigation(controller.page, controller.reduceMotion, controller::navigate)
         }
     }
 }

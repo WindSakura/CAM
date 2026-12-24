@@ -10,14 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.SmallTitle
 import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.basic.TextField
-import io.github.suqi8.coui.kmp.basic.TextFieldMode
-import io.github.suqi8.coui.kmp.squircle.SquircleShape
-import io.github.suqi8.coui.kmp.theme.COUIRoundCorner
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.window.WindowDialog
 
@@ -29,19 +24,25 @@ fun Workspace(c: CamController) {
         ImportJourney(c.readiness)
         Spacer(Modifier.height(10.dp))
         BoxWithConstraints(Modifier.weight(1f)) {
-            if (maxWidth >= 900.dp) {
+            if (maxWidth >= 1300.dp) {
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    BatchPanel(c, Modifier.weight(1f).fillMaxHeight())
+                    ScrollColumn(Modifier.width(350.dp).fillMaxHeight()) { ImportPanel(c) }
+                    ScrollColumn(Modifier.width(350.dp).fillMaxHeight()) { PreviewPanel(c, page = 0) }
+                }
+            } else if (maxWidth >= 900.dp) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     BatchPanel(c, Modifier.weight(1f).fillMaxHeight())
                     ScrollColumn(Modifier.width(370.dp).fillMaxHeight()) {
                         ImportPanel(c)
-                        PreviewPanel(c)
+                        PreviewPanel(c, page = 0)
                     }
                 }
             } else {
                 ScrollColumn(Modifier.fillMaxSize()) {
                     BatchPanel(c, Modifier.fillMaxWidth().height(340.dp))
                     ImportPanel(c)
-                    PreviewPanel(c)
+                    PreviewPanel(c, page = 0)
                 }
             }
         }
@@ -53,10 +54,13 @@ private fun SourcePanel(c: CamController) {
     val state = c.state
     val source = state.source
     var draft by remember(source) { mutableStateOf(source) }
-    val drives = state.drives
+    val busy = !c.ready || c.busy || c.closing
     Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).background(LocalCamColors.current.selected, SquircleShape(COUIRoundCorner.M)), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(36.dp).background(LocalCamColors.current.selected, camShapeMedium),
+                contentAlignment = Alignment.Center,
+            ) {
                 CamIcon("card", Modifier.size(20.dp))
             }
             Spacer(Modifier.width(11.dp))
@@ -64,60 +68,73 @@ private fun SourcePanel(c: CamController) {
                 Text("素材来源", style = COUITheme.textStyles.bodyM, color = COUITheme.colorScheme.labelPrimary)
                 val totalSourceBytes = remember(state.files) { state.files.sumOf { it.size } }
                 Label(
-                    if (state.scanned) "${state.files.size} 个素材  ·  ${bytes(totalSourceBytes)}"
-                    else "存储卡、移动硬盘、本地文件夹或网络共享"
+                    when {
+                        state.scanned -> "${state.files.size} 个素材  ·  ${bytes(totalSourceBytes)}"
+                        source.isNotBlank() -> source
+                        else -> "存储卡、磁盘、文件夹或网络位置"
+                    }
                 )
             }
-            Badge(when {
-                c.operation == "scan" -> "扫描中"
-                state.scanned -> "已扫描"
-                else -> "待选择"
-            })
-            Spacer(Modifier.width(8.dp))
-            Action("刷新设备", enabled = c.ready && !c.busy, compact = true) { c.refreshDrives() }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextField(
-                value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier.weight(1f).testTag("source-path"),
-                singleLine = true,
-                enabled = c.ready && !c.busy,
-                backgroundMode = TextFieldMode.Rectangle,
-                minHeight = 40.dp,
-                label = if (c.isMacOs) "/Volumes/存储卡 或 本地文件夹路径" else "文件夹路径或 \\\\服务器\\共享",
-                useLabelAsPlaceholder = true,
-                showClearButton = true,
-                cornerRadius = COUIRoundCorner.M,
-                insideMargin = DpSize(12.dp, 8.dp),
-                colors = camTextFieldColors(),
-                textStyle = COUITheme.textStyles.bodyS.copy(color = COUITheme.colorScheme.labelPrimary),
-            )
-            Action("扫描", enabled = c.ready && !c.busy && draft.isNotBlank()) { c.scan(draft) }
-            if (drives.isNotEmpty()) {
-                val matchedDrive = drives.firstOrNull { it.path.equals(source, ignoreCase = true) }?.path ?: ""
-                val driveOptions = buildList {
-                    if (matchedDrive.isEmpty()) add("" to "选择已连接设备")
-                    drives.forEach { drive ->
-                        val detail = when {
-                            drive.label.isNotBlank() -> "${drive.path} ${drive.label}"
-                            drive.total != null -> "${drive.path} · ${bytes(drive.total)}"
-                            else -> drive.path
-                        }
-                        add(drive.path to detail.trim())
-                    }
+            when {
+                c.operation == "scan" -> {
+                    Badge("扫描中")
+                    Spacer(Modifier.width(8.dp))
                 }
-                Box(Modifier.width(260.dp)) {
-                    Choice(
-                        title = "存储设备",
-                        options = driveOptions,
-                        selected = matchedDrive,
-                        enabled = !c.busy && c.ready,
-                        onSelect = { picked -> if (picked.isNotBlank()) c.scan(picked) },
-                    )
+                state.scanned -> {
+                    Badge("已扫描")
+                    Spacer(Modifier.width(8.dp))
                 }
             }
+            if (state.scanned) {
+                val drives = state.drives
+                val matchedDrive = drives.firstOrNull { it.path.equals(source, ignoreCase = true) }?.path ?: ""
+                if (drives.isNotEmpty()) {
+                    val driveOptions = buildList {
+                        if (matchedDrive.isEmpty()) add("" to "切换存储卡或磁盘")
+                        drives.forEach { drive ->
+                            val detail = when {
+                                drive.label.isNotBlank() -> "${drive.path} ${drive.label}"
+                                drive.total != null -> "${drive.path} · ${bytes(drive.total)}"
+                                else -> drive.path
+                            }
+                            add(drive.path to detail.trim())
+                        }
+                    }
+                    CamDropdown(
+                        options = driveOptions,
+                        selected = matchedDrive,
+                        enabled = !busy,
+                        modifier = Modifier.width(176.dp),
+                        onSelect = { picked -> if (picked.isNotBlank()) c.scan(picked) },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Action("刷新", compact = true, enabled = !busy && !c.refreshingDrives) { c.refreshDrives() }
+                Spacer(Modifier.width(8.dp))
+            }
+            Action("选择素材来源", enabled = !busy, primary = !state.scanned) {
+                c.chooseDirectory(c::scan)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Label("存储卡、磁盘或网络路径")
+                Spacer(Modifier.height(6.dp))
+                CamTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.fillMaxWidth().testTag("source-path"),
+                    enabled = !busy,
+                    label = if (c.isMacOs) "/Volumes/存储卡 或 本地文件夹路径" else "例如 D:\\拍摄素材 或 \\\\服务器\\共享",
+                    showClearButton = true,
+                )
+            }
+            Action("扫描", enabled = !busy && draft.isNotBlank()) { c.scan(draft) }
         }
     }
 }
@@ -127,18 +144,24 @@ private fun BatchPanel(c: CamController, modifier: Modifier) {
     val sourceFiles = c.state.files
     val allowedSet = remember(c.settings.categories) { c.settings.categories.toSet() }
     val files = remember(sourceFiles, allowedSet) { sourceFiles.filter { it.category in allowedSet } }
-    val selectedSet = remember(c.state.selectedIds) { c.state.selectedIds.toSet() }
+    val selectedSet = c.selectedIds
+    val enabled = c.ready && !c.busy && !c.submitting && !c.closing
     MediaBrowser(
         files = files,
         batches = c.state.batches,
         selected = selectedSet,
         scanned = c.state.scanned,
         scanning = c.operation == "scan",
-        enabled = c.ready && !c.busy && !c.closing,
+        enabled = enabled,
         source = c.state.source,
         warnings = c.state.scanWarnings,
-        reduceMotion = c.reduceMotion,
         totalSourceCount = sourceFiles.size,
+        gapMinutes = c.settings.gapMinutes,
+        onGapChange = { value -> c.updateSettings { it.copy(gapMinutes = value) } },
+        drives = c.state.drives,
+        refreshingDrives = c.refreshingDrives,
+        onPickDrive = { path -> c.scan(path) },
+        onRefreshDrives = { c.refreshDrives() },
         modifier = modifier,
         onSelect = c::select,
     )
@@ -146,8 +169,22 @@ private fun BatchPanel(c: CamController, modifier: Modifier) {
 
 @Composable
 fun ImportPanel(c: CamController) {
-    val enabled = c.ready && !c.transferring && c.operation != "scan" && !c.closing
+    val enabled = c.ready && !c.busy && !c.submitting && !c.closing
     val s = c.settings
+    val p = LocalCamColors.current
+    val destination = s.destination.trim()
+    val plan = c.plan?.takeUnless { c.settingsDirty || c.selectionPending || c.operation == "scan" || c.operation == "plan" }
+    val space = c.destinationSpace
+    val freeBytes = space.freeBytes
+    val selectedBytes = when {
+        plan != null && plan.totalBytes > 0L -> plan.totalBytes
+        c.state.selectedBytes > 0L -> c.state.selectedBytes
+        plan != null -> plan.entries.sumOf { it.size }
+        else -> 0L
+    }
+    val requiredBytes = destinationRequiredBytes(selectedBytes)
+    val insufficient = destination.isNotEmpty() && c.state.selectedCount > 0 &&
+        destinationSpaceInsufficient(freeBytes, selectedBytes)
     Panel(Modifier.fillMaxWidth()) {
         SectionTitle("导入配置")
         Spacer(Modifier.height(12.dp))
@@ -171,7 +208,7 @@ fun ImportPanel(c: CamController) {
                 placeholder = "例如 商业拍摄",
             ) { v -> c.updateSettings { it.copy(project = v) } }
             Field(
-                label = "设备名称",
+                label = "相机名称",
                 value = s.device,
                 enabled = enabled,
                 modifier = Modifier.weight(1f),
@@ -179,12 +216,6 @@ fun ImportPanel(c: CamController) {
             ) { v -> c.updateSettings { it.copy(device = v) } }
         }
         Spacer(Modifier.height(12.dp))
-        Choice(
-            "批次间隔",
-            listOf("30" to "30 分钟", "60" to "60 分钟", "90" to "90 分钟", "120" to "120 分钟", "240" to "240 分钟"),
-            s.gapMinutes.toString(),
-            enabled = enabled,
-        ) { v -> c.updateSettings { it.copy(gapMinutes = v.toInt()) } }
         SmallTitle(
             text = "需要导入的类别",
             insideMargin = PaddingValues(top = 10.dp, bottom = 4.dp),
@@ -200,31 +231,58 @@ fun ImportPanel(c: CamController) {
                 }
             }
         }
-        RuleLine()
-        Label(availableCopyModes.getValue("dart"))
+        val excluded = categories.entries.filter { it.key !in s.categories }.map { it.value }
         Spacer(Modifier.height(4.dp))
-        val plan = c.plan?.takeUnless { c.settingsDirty || c.operation == "scan" || c.operation == "plan" }
-        Label("已选 ${c.state.selectedCount} 个  ·  ${bytes(c.state.selectedBytes)}")
-        Label("目标可用空间：${if (plan?.freeBytes == null) "待预览" else bytes(plan.freeBytes)}")
+        Label(if (excluded.isEmpty()) "全部类别均导入" else "未导入：${excluded.joinToString("、")}")
+        Spacer(Modifier.height(2.dp))
+        Label("代理视频含 LRF/LRV 及代理目录视频；附属文件含 XML、SRT、XMP。")
+        RuleLine()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Label("归档方案：${archiveSchemeName(s.rules)}", Modifier.weight(1f))
+            Action("修改", compact = true, enabled = !c.closing) { c.navigate(1) }
+        }
         Spacer(Modifier.height(6.dp))
-        Label("复制后逐文件校验 SHA-256；来源文件保留。")
+        when {
+            destination.isEmpty() -> Label("目标可用空间：填写目标素材库后读取")
+            insufficient -> Label(
+                "目标可用空间不足：可用 ${bytes(freeBytes ?: 0L)}，需要 ${bytes(requiredBytes)}（含 1 MB 预留）",
+                color = p.danger,
+            )
+            space.probing -> Label("目标可用空间：读取中…")
+            space.error != null -> Label(
+                "目标可用空间：${space.error}",
+                color = p.danger,
+            )
+            freeBytes != null -> Label("目标可用空间：${bytes(freeBytes)}")
+            else -> Label("目标可用空间：未知")
+        }
     }
 }
 
 @Composable
-fun PreviewPanel(c: CamController) {
-    val plan = c.plan?.takeUnless { c.settingsDirty || c.operation == "scan" || c.operation == "plan" }
-    var showAll by remember { mutableStateOf(false) }
+fun PreviewPanel(c: CamController, page: Int) {
+    val plan = c.plan?.takeUnless { c.settingsDirty || c.selectionPending || c.operation == "scan" || c.operation == "plan" }
     val entries = plan?.entries ?: emptyList()
-    LaunchedEffect(plan) { if (plan == null) showAll = false }
+    LaunchedEffect(plan == null, c.page) { if (c.page == page && plan == null) c.previewDialog = false }
     Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { SectionTitle("目标路径预览") }
-            if (entries.isNotEmpty()) Action("全部路径", compact = true) { showAll = true }
+            if (entries.isNotEmpty()) Action("全部路径", compact = true) { c.previewDialog = true }
         }
         Spacer(Modifier.height(10.dp))
         if (plan == null) {
-            Label(if (c.settingsDirty || c.operation == "plan") "正在更新预览…" else "选择素材并填写目标、项目、设备后生成真实路径。")
+            when {
+                c.settingsSaveError != null || c.selectionSaveFailed -> {
+                    Label("保存失败，预览待更新。")
+                    Action("重试并更新预览", enabled = !c.busy && !c.submitting && !c.closing, compact = true, onClick = c::retryPreview)
+                }
+                c.settingsDirty || c.selectionPending || c.operation == "plan" -> Label("正在更新预览…")
+                !c.state.error.isNullOrBlank() -> Label(
+                    c.state.error.orEmpty(),
+                    color = LocalCamColors.current.danger,
+                )
+                else -> Label("选择素材并填写目标、项目、相机名称后生成真实路径。")
+            }
         } else {
             PathText(plan.root)
             Spacer(Modifier.height(12.dp))
@@ -251,14 +309,14 @@ fun PreviewPanel(c: CamController) {
         }
     }
     WindowDialog(
-        show = showAll,
+        show = c.page == page && c.previewDialog && plan != null,
         title = "完整目标路径",
         summary = "${entries.size} 个文件",
-        onDismissRequest = { showAll = false },
+        onDismissRequest = { c.previewDialog = false },
     ) {
         Column {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 450.dp)) {
-                items(entries) { entry ->
+                items(entries, key = { it.id }, contentType = { "preview" }) { entry ->
                     Column(Modifier.padding(vertical = 10.dp)) {
                         Text(entry.relative, style = COUITheme.textStyles.bodyS, color = COUITheme.colorScheme.labelPrimary)
                         PathText("来源：${entry.source}")
@@ -267,11 +325,18 @@ fun PreviewPanel(c: CamController) {
                 }
             }
             Spacer(Modifier.height(14.dp))
-            Action("关闭", modifier = Modifier.fillMaxWidth()) { showAll = false }
+            Action("关闭", modifier = Modifier.fillMaxWidth()) { c.previewDialog = false }
         }
     }
 }
 
+private val presetGaps = listOf(30, 60, 90, 120, 240)
+
+internal fun gapOptions(current: Int): List<Pair<String, String>> =
+    (if (current in presetGaps) presetGaps else (presetGaps + current).sorted())
+        .map { it.toString() to "$it 分钟" }
+
+@Immutable
 data class TreeLine(val name: String, val depth: Int, val folder: Boolean)
 
 fun previewTree(paths: List<String>): List<TreeLine> {

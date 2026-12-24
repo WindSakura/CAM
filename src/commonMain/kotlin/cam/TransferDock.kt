@@ -7,15 +7,18 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.FloatingToolbar
 import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUIRoundCorner
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
@@ -37,6 +40,7 @@ data class TransferDockState(
     val fileDetail: String? = null,
     val totalDetail: String? = null,
     val speed: String? = null,
+    val displayTitle: String = title,
 )
 
 fun transferDockState(
@@ -46,38 +50,91 @@ fun transferDockState(
     settingsDirty: Boolean,
     closing: Boolean,
     readiness: ImportReadiness? = null,
+    includeProgress: Boolean = true,
+    selectionPending: Boolean = false,
+    submitting: Boolean = false,
+    backgroundOperation: String? = null,
 ): TransferDockState {
     val operation = state.operation
-    val busy = operation.isNotEmpty()
+    val backgroundPending = operation.isEmpty() && !backgroundOperation.isNullOrEmpty()
     val scanning = operation == "scan"
     val transferring = operation == "import"
+    val backingUp = operation == "backup"
+    val exportingReports = operation == "reports"
+    val cancellable = scanning || transferring || backingUp || exportingReports
+    val busy = operation.isNotEmpty() || backgroundPending
+    val syncing = state.scanned && (operation == "plan" || settingsDirty || selectionPending)
     val scanActivity = activity?.takeIf { scanning && it.count > 0 }
-    val report = state.report?.takeIf { !busy && !settingsDirty && !closing }
-    val records = report?.entries.orEmpty()
-    val retryable = records.any { it.status == "failed" || it.status == "cancelled" }
-    val canStart = ready && !busy && !settingsDirty && !closing && state.plan != null && (readiness?.canImport ?: true)
+    val report = state.report?.takeIf { !busy && !settingsDirty && !closing && !selectionPending && !submitting }
+    var success = 0
+    var skipped = 0
+    var failed = 0
+    var cancelled = 0
+    if (report != null) {
+        for (entry in report.entries) {
+            when (entry.status) {
+                "success" -> success++
+                "skipped" -> skipped++
+                "failed" -> failed++
+                "cancelled" -> cancelled++
+            }
+        }
+    }
+    val retryable = failed > 0 || cancelled > 0
+    val spaceInsufficient = readiness != null && !readiness.canImport &&
+        readiness.title == DESTINATION_SPACE_INSUFFICIENT_TITLE
+    val visibleReport = if (spaceInsufficient) null else report
+    val reportSummary = when {
+        report == null -> null
+        report.status == "manifest_failed" -> "文件已校验，但导入清单未保存（成功 $success   跳过 $skipped）"
+        else -> "成功 $success   跳过 $skipped   失败 $failed   取消 $cancelled"
+    }
+    val nextBatchSpaceSummary = readiness?.summary?.takeIf { it.isNotBlank() } ?: "目标磁盘空间不足"
+    val canStart = ready && !busy && !settingsDirty && !closing && !selectionPending && !submitting &&
+        state.plan != null && (readiness?.canImport ?: true)
     val cancelRequested = state.cancelRequested
     val count = state.selectedCount
     val title = when {
         closing -> "正在停止任务并保存设置"
+        submitting -> "正在提交导入任务"
+        cancelRequested && cancellable -> "正在取消任务"
         scanning -> "正在扫描素材"
-        operation == "plan" || settingsDirty -> "正在更新目录预览"
-        operation == "devices" -> "正在读取存储设备"
-        transferring -> if (cancelRequested) "正在取消任务" else activity?.label?.ifEmpty { null } ?: "正在准备导入"
-        report != null -> statusLabel(report.status)
+        operation == "devices" -> "正在读取存储卡或磁盘"
+        backingUp -> "正在从主盘备份"
+        exportingReports -> "正在导出报告"
+        transferring -> activity?.label?.ifEmpty { null } ?: "正在准备导入"
+        backgroundPending -> when (backgroundOperation) {
+            "backup" -> "正在准备备份"
+            "reports" -> "正在准备报告"
+            else -> "正在准备后台任务"
+        }
+        syncing -> "正在更新目录预览"
+        visibleReport != null -> statusLabel(visibleReport.status)
         !ready -> "正在连接本地引擎"
         readiness != null -> readiness.title
         state.scanned && count > 0 -> "准备就绪"
         state.scanned -> "请选择要导入的素材"
-        else -> "等待选择素材来源"
+        else -> "等待选择存储卡、磁盘或文件夹"
+    }
+    val displayTitle = when {
+        spaceInsufficient && report != null -> "${statusLabel(report.status)} · 下次整批空间不足"
+        else -> title
     }
     val summary = when {
         closing -> "停止后清理未完成文件，来源素材保留"
+        submitting -> "正在提交任务，请稍候"
+        backgroundPending -> when (backgroundOperation) {
+            "backup" -> "请选择备份目标文件夹或等待备份开始"
+            "reports" -> "正在准备导出导入报告，请稍候"
+            else -> "正在准备后台任务，请稍候"
+        }
         transferring -> activity?.current?.ifEmpty { null } ?: "正在准备文件与校验信息"
-        report != null -> "成功 ${records.count { it.status == "success" }}   " +
-            "跳过 ${records.count { it.status == "skipped" }}   " +
-            "失败 ${records.count { it.status == "failed" }}   " +
-            "取消 ${records.count { it.status == "cancelled" }}"
+        backingUp -> activity?.current?.ifEmpty { null } ?: "正在从主盘备份素材，请稍候"
+        exportingReports -> activity?.current?.ifEmpty { null } ?: "正在导出导入报告，请稍候"
+        spaceInsufficient && report != null && reportSummary != null ->
+            "本次导入${statusLabel(report.status)} · $reportSummary · 下次整批导入空间不足：$nextBatchSpaceSummary"
+        spaceInsufficient -> nextBatchSpaceSummary
+        reportSummary != null -> reportSummary
         scanActivity != null -> {
             val scanned = if (scanActivity.index > 0) {
                 "已解析 ${scanActivity.index} / ${scanActivity.count} 个素材"
@@ -86,17 +143,23 @@ fun transferDockState(
             }
             if (scanActivity.current.isBlank()) scanned else "$scanned · ${scanActivity.current}"
         }
-        scanning -> "扫描完成后可选择拍摄日期和批次"
+        scanning -> if (cancelRequested) "正在取消扫描任务" else "扫描完成后可选择拍摄日期和批次"
+        syncing -> when {
+            settingsDirty || operation == "plan" -> readiness?.summary?.ifBlank { null } ?: "正在同步配置与预览"
+            else -> "正在同步已选素材与预览"
+        }
         readiness != null -> readiness.summary
         count > 0 -> "已选 $count 个文件 · ${bytes(state.selectedBytes)}"
         else -> "来源始终保留 · 同名文件不静默覆盖"
     }
-    val cancellable = scanning || transferring
-    val fileTotal = activity?.fileTotal ?: 0L
-    val fileBytes = activity?.fileBytes ?: 0L
+    val live = activity.takeIf { includeProgress }
+    val fileTotal = live?.fileTotal ?: 0L
+    val fileBytes = live?.fileBytes ?: 0L
+    val backgroundProgress = if (backingUp || exportingReports) live?.let(::transferProgress) else null
     return TransferDockState(
         title = title,
         summary = summary,
+        displayTitle = displayTitle,
         action = when {
             cancellable -> DockAction.Cancel
             report != null && retryable -> DockAction.Retry
@@ -105,48 +168,258 @@ fun transferDockState(
         actionLabel = when {
             cancellable -> if (cancelRequested || closing) "正在取消" else "取消任务"
             report != null && retryable -> "重试未完成文件"
-            report != null -> "再次导入"
+            visibleReport != null -> "再次导入"
             else -> "开始导入并校验"
         },
         actionEnabled = when {
             cancellable -> !cancelRequested && !closing
-            report != null && retryable -> ready && !settingsDirty && !closing
+            report != null && retryable -> ready && !settingsDirty && !closing && !selectionPending && !submitting
             else -> canStart
         },
         canOpenTarget = report?.root?.isNotEmpty() == true,
         tone = when {
-            report?.status == "completed" -> DockTone.Success
-            report != null -> DockTone.Warning
+            spaceInsufficient -> DockTone.Warning
+            visibleReport?.status == "completed" -> DockTone.Success
+            visibleReport != null -> DockTone.Warning
             else -> DockTone.Neutral
         },
-        showProgress = busy,
-        progress = activity?.takeIf { transferring || (scanActivity?.index ?: 0) > 0 }
-            ?.progress?.toFloat()?.coerceIn(0f, 1f),
+        showProgress = cancellable,
+        progress = when {
+            transferring -> live?.progress?.toFloat()?.coerceIn(0f, 1f)
+            backingUp || exportingReports -> backgroundProgress
+            (scanActivity?.index ?: 0) > 0 -> live?.progress?.toFloat()?.coerceIn(0f, 1f)
+            else -> null
+        },
         fileProgress = if (transferring && fileTotal > 0L) (fileBytes.toDouble() / fileTotal).toFloat().coerceIn(0f, 1f) else null,
-        fileDetail = if (transferring && activity != null) "当前文件 ${bytes(fileBytes)} / ${bytes(fileTotal)}" else null,
-        totalDetail = if (transferring && activity != null) "总体 ${bytes(activity.doneBytes)} / ${bytes(activity.totalBytes)}" else null,
-        speed = if (transferring && activity != null) "${bytes(activity.speed)}/s  ·  ${activity.index} / ${activity.count} 个文件" else null,
+        fileDetail = if (transferring && live != null) "当前文件 ${bytes(fileBytes)} / ${bytes(fileTotal)}" else null,
+        totalDetail = if (transferring && live != null) "总体 ${bytes(live.doneBytes)} / ${bytes(live.totalBytes)}" else null,
+        speed = if (transferring && live != null) "${bytes(live.speed)}/s  ·  ${live.index} / ${live.count} 个文件" else null,
     )
+}
+
+private fun transferProgress(activity: TransferActivity): Float? {
+    val fraction = when {
+        activity.totalBytes > 0L -> activity.doneBytes.toDouble() / activity.totalBytes
+        activity.fileTotal > 0L -> activity.fileBytes.toDouble() / activity.fileTotal
+        activity.count > 0 -> activity.index.toDouble() / activity.count
+        activity.progress > 0.0 -> activity.progress
+        else -> return null
+    }
+    return fraction.toFloat().coerceIn(0f, 1f)
 }
 
 @Composable
 fun TransferDock(c: CamController) {
-    TransferDock(
-        state = transferDockState(c.state, c.activity, c.ready, c.settingsDirty, c.closing, c.readiness),
-        reduceMotion = c.reduceMotion,
-    ) { action ->
-        when (action) {
-            DockAction.Import -> c.importFiles()
-            DockAction.Cancel -> c.cancel()
-            DockAction.Retry -> c.retry()
-            DockAction.OpenTarget -> c.report?.root?.let(c::openDirectory)
+    val headerActivity by remember(c) {
+        derivedStateOf {
+            c.activity?.let { TransferActivity(kind = it.kind, label = it.label, current = it.current,
+                index = if (it.kind == "scan") it.index else 0, count = if (it.kind == "scan") it.count else 0) }
         }
+    }
+    val state = transferDockState(
+        c.state,
+        headerActivity,
+        c.ready,
+        c.settingsDirty,
+        c.closing,
+        c.readiness,
+        includeProgress = false,
+        selectionPending = c.selectionPending,
+        submitting = c.submitting,
+        backgroundOperation = c.backgroundOperation,
+    )
+    val onAction: (DockAction) -> Unit = remember(c) {
+        { action ->
+            when (action) {
+                DockAction.Import -> c.importFiles()
+                DockAction.Cancel -> c.cancel()
+                DockAction.Retry -> c.retry()
+                DockAction.OpenTarget -> c.report?.root?.let(c::openDirectory)
+            }
+        }
+    }
+    val enabled = when (state.action) {
+        DockAction.Import -> c.canStart
+        DockAction.Retry -> c.canRetry
+        else -> state.actionEnabled
+    }
+    if (c.page != 0) {
+        CompactTransferDock(state, c.reduceMotion, onReturnImport = { c.navigate(0) }) { DockProgress(c) }
+    } else {
+        ImportHeaderDock(c, state, enabled, onAction)
+    }
+}
+
+@Composable
+private fun ImportHeaderDock(c: CamController, state: TransferDockState, enabled: Boolean, onAction: (DockAction) -> Unit) {
+    val operation = c.operation
+    val preparing = operation.isEmpty() && !c.backgroundOperation.isNullOrEmpty()
+    val busy = operation.isNotEmpty() || preparing
+    val syncing = c.submitting || (c.state.scanned && (c.settingsDirty || c.selectionPending || operation == "plan"))
+    val visibleReport = c.report != null && !busy && !c.settingsDirty && !c.selectionPending && !c.submitting && !c.closing
+    val visibleStatus = c.closing || syncing || busy
+    if (!visibleStatus && !visibleReport && !c.state.scanned) return
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 40.dp).testTag("transfer-dock"),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        when {
+            visibleStatus -> ImportStatusHeader(c, state, enabled, onAction)
+            visibleReport -> ImportResultHeader(c, state, onAction)
+            c.canStart -> ImportReadyHeader(c, state, onAction)
+            else -> ImportReasonHeader(state)
+        }
+    }
+}
+
+@Composable
+private fun ImportStatusHeader(c: CamController, state: TransferDockState, enabled: Boolean, onAction: (DockAction) -> Unit) {
+    val scheme = COUITheme.colorScheme
+    val showCancel = state.action == DockAction.Cancel && enabled
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                Text(
+                    state.displayTitle,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = COUITheme.textStyles.bodyM,
+                    color = scheme.labelPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                )
+                Text(
+                    state.summary,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = COUITheme.textStyles.description,
+                    color = LocalCamColors.current.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                )
+            }
+            if (showCancel) {
+                Spacer(Modifier.width(12.dp))
+                Action(state.actionLabel, onClick = { onAction(DockAction.Cancel) })
+            }
+        }
+        if (state.showProgress) DockProgress(c)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TransferDock(state: TransferDockState, reduceMotion: Boolean, onAction: (DockAction) -> Unit) {
+private fun ImportResultHeader(c: CamController, state: TransferDockState, onAction: (DockAction) -> Unit) {
+    val p = LocalCamColors.current
+    val scheme = COUITheme.colorScheme
+    val titleColor = when (state.tone) {
+        DockTone.Success -> p.success
+        DockTone.Warning -> p.danger
+        DockTone.Neutral -> scheme.labelPrimary
+    }
+    val spaceInsufficient = !c.readiness.canImport && c.readiness.title == DESTINATION_SPACE_INSUFFICIENT_TITLE
+    val retry = state.action == DockAction.Retry
+    val showRetry = retry && c.canRetry
+    val showReimport = !retry && c.canStart
+    val reason = if (!showRetry && !showReimport && !spaceInsufficient) c.readiness.title.takeIf { it.isNotBlank() } else null
+    val detail = reason ?: state.summary
+    val hasButtons = state.canOpenTarget || showRetry || showReimport
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            Text(
+                state.displayTitle,
+                modifier = Modifier.fillMaxWidth(),
+                style = COUITheme.textStyles.bodyM,
+                color = titleColor,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (detail.isNotBlank()) {
+                Text(
+                    detail,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = COUITheme.textStyles.description,
+                    color = p.muted,
+                    textAlign = TextAlign.End,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (hasButtons) {
+            Spacer(Modifier.width(12.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.canOpenTarget) Action("打开目标目录") { onAction(DockAction.OpenTarget) }
+                if (showRetry) Action(state.actionLabel, primary = true, enabled = c.canRetry) { onAction(DockAction.Retry) }
+                if (showReimport) Action(state.actionLabel, primary = true, enabled = c.canStart) { onAction(DockAction.Import) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportReadyHeader(c: CamController, state: TransferDockState, onAction: (DockAction) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "已选 ${c.state.selectedCount} 个 · ${bytes(c.state.selectedBytes)}",
+            modifier = Modifier.weight(1f, fill = false),
+            style = COUITheme.textStyles.bodyS,
+            color = LocalCamColors.current.muted,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(12.dp))
+        Action(state.actionLabel, primary = true, enabled = c.canStart) { onAction(DockAction.Import) }
+    }
+}
+
+@Composable
+private fun ImportReasonHeader(state: TransferDockState) {
+    val p = LocalCamColors.current
+    val scheme = COUITheme.colorScheme
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+        Text(
+            state.title,
+            modifier = Modifier.fillMaxWidth(),
+            style = COUITheme.textStyles.bodyM,
+            color = if (state.tone == DockTone.Warning) p.danger else scheme.labelPrimary,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (state.summary.isNotBlank()) {
+            Text(
+                state.summary,
+                modifier = Modifier.fillMaxWidth(),
+                style = COUITheme.textStyles.description,
+                color = p.muted,
+                textAlign = TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private fun dockIcon(state: TransferDockState): String = when {
+    state.tone == DockTone.Success -> "check"
+    state.tone == DockTone.Warning -> "file"
+    state.showProgress -> "clock"
+    else -> "card"
+}
+
+@Composable
+private fun CompactTransferDock(
+    state: TransferDockState,
+    reduceMotion: Boolean,
+    onReturnImport: () -> Unit,
+    progress: @Composable () -> Unit,
+) {
     val p = LocalCamColors.current
     val scheme = COUITheme.colorScheme
     val (statusColor, statusBg) = when (state.tone) {
@@ -154,83 +427,76 @@ fun TransferDock(state: TransferDockState, reduceMotion: Boolean, onAction: (Doc
         DockTone.Warning -> p.danger to p.dangerContainer
         DockTone.Neutral -> p.accent to p.selected
     }
-    val dockRadius = COUIRoundCorner.XL
-    val dockShape = SquircleShape(dockRadius)
+    val dockShape = camShapeExtraLarge
+    val widthModifier = if (state.showProgress) Modifier.widthIn(min = 420.dp, max = 480.dp) else Modifier
     FloatingToolbar(
-        modifier = Modifier.fillMaxWidth()
+        modifier = widthModifier
             .border(1.dp, scheme.divider, dockShape)
             .testTag("transfer-dock"),
         materialEffect = false,
         color = scheme.cardBackground,
-        cornerRadius = dockRadius,
+        cornerRadius = COUIRoundCorner.XL,
         shadowElevation = if (p.dark) 0.dp else 3.dp,
         showDivider = false,
         outSidePadding = PaddingValues(0.dp),
     ) {
         Column(
-            Modifier.fillMaxWidth().animateContentSize(tween(if (reduceMotion) 0 else 200))
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.animateContentSize(tween(if (reduceMotion) 0 else 200))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val narrow = maxWidth < 720.dp
-                Column {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(36.dp).background(statusBg, SquircleShape(COUIRoundCorner.M)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CamIcon(if (state.tone == DockTone.Success) "check" else "clock", color = statusColor)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                state.title,
-                                style = COUITheme.textStyles.bodyM,
-                                color = scheme.labelPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            PathText(state.summary, maxLines = 1)
-                        }
-                        if (!narrow) {
-                            Spacer(Modifier.width(20.dp))
-                            DockActions(state, onAction)
-                        }
-                    }
-                    if (narrow) {
-                        Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { DockActions(state, onAction) }
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(28.dp).background(statusBg, camShapeMedium),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CamIcon(dockIcon(state), Modifier.size(18.dp), statusColor)
                 }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = state.displayTitle,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = COUITheme.textStyles.bodyS,
+                    color = scheme.labelPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(12.dp))
+                Action("返回素材导入", compact = true, onClick = onReturnImport)
             }
-            if (state.showProgress) {
-                Column(Modifier.fillMaxWidth().testTag("dock-progress").padding(top = 12.dp)) {
-                    LinearProgressIndicator(progress = state.progress, modifier = Modifier.fillMaxWidth(), height = 5.dp)
-                    if (state.totalDetail != null) {
-                        Spacer(Modifier.height(6.dp))
-                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                            Label("${state.totalDetail}  ·  ${((state.progress ?: 0f) * 100).toInt()}%")
-                            state.speed?.let { Label(it) }
-                        }
-                    }
-                    if (state.fileDetail != null) {
-                        Spacer(Modifier.height(8.dp))
-                        LinearProgressIndicator(progress = state.fileProgress, modifier = Modifier.fillMaxWidth(), height = 3.dp)
-                        Spacer(Modifier.height(5.dp))
-                        Label(state.fileDetail)
-                    }
-                }
+            if (state.showProgress) progress()
+        }
+    }
+}
+
+
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DockProgress(c: CamController) {
+    val live = c.activity
+    val importing = c.transferring
+    val background = c.operation == "backup" || c.operation == "reports"
+    val progress = when {
+        importing -> live?.progress?.toFloat()?.coerceIn(0f, 1f)
+        background -> live?.let(::transferProgress)
+        else -> live?.takeIf { it.index > 0 }?.progress?.toFloat()?.coerceIn(0f, 1f)
+    }
+    Column(Modifier.fillMaxWidth().testTag("dock-progress").padding(top = 12.dp)) {
+        LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth(), height = 5.dp)
+        if (importing && live != null) {
+            Spacer(Modifier.height(6.dp))
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Label("总体 ${bytes(live.doneBytes)} / ${bytes(live.totalBytes)}  ·  ${((progress ?: 0f) * 100).toInt()}%")
+                Label("${bytes(live.speed)}/s  ·  ${live.index} / ${live.count} 个文件")
+            }
+            if (live.fileTotal > 0) {
+                Spacer(Modifier.height(8.dp))
+                val fileProgress = (live.fileBytes.toDouble() / live.fileTotal).toFloat().coerceIn(0f, 1f)
+                LinearProgressIndicator(progress = fileProgress, modifier = Modifier.fillMaxWidth(), height = 3.dp)
+                Spacer(Modifier.height(5.dp))
+                Label("当前文件 ${bytes(live.fileBytes)} / ${bytes(live.fileTotal)}")
             }
         }
     }
 }
 
-@Composable
-private fun DockActions(state: TransferDockState, onAction: (DockAction) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (state.canOpenTarget) Action("打开目标目录") { onAction(DockAction.OpenTarget) }
-        Action(state.actionLabel, enabled = state.actionEnabled, primary = state.action != DockAction.Cancel) {
-            onAction(state.action)
-        }
-    }
-}

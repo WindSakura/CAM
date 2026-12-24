@@ -33,7 +33,6 @@ kotlin {
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
             implementation("io.github.suqi8.coui.kmp:coui-ui:2.1.0")
             implementation("io.github.suqi8.coui.kmp:coui-preference:2.1.0")
-            implementation("io.github.suqi8.coui.kmp:coui-blur:2.1.0")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

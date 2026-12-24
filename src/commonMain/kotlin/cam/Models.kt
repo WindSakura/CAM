@@ -1,5 +1,6 @@
 package cam
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.math.roundToLong
@@ -10,6 +11,7 @@ val camJson = Json {
     explicitNulls = false
 }
 
+@Immutable
 @Serializable
 data class ArchiveRules(
     val mode: String = "organized",
@@ -17,9 +19,12 @@ data class ArchiveRules(
     val separatePhotos: Boolean = true,
     val separateSidecars: Boolean = true,
     val renameLrf: Boolean = false,
+    val preserveSequences: Boolean = true,
+    val flattenProxies: Boolean = false,
     val filename: String = "",
 )
 
+@Immutable
 @Serializable
 data class AppSettings(
     val destination: String = "",
@@ -33,8 +38,10 @@ data class AppSettings(
     val copyMode: String = "dart",
     val externalFastCopyPath: String = "",
     val themeMode: String = "system",
+    val watchCards: Boolean = false,
 )
 
+@Immutable
 @Serializable
 data class MediaFile(
     val id: String = "",
@@ -50,6 +57,7 @@ data class MediaFile(
     val model: String? = null,
 )
 
+@Immutable
 @Serializable
 data class MediaBatch(
     val id: String = "",
@@ -60,6 +68,7 @@ data class MediaBatch(
     val ids: List<String> = emptyList(),
 )
 
+@Immutable
 @Serializable
 data class DriveInfo(
     val path: String = "",
@@ -71,6 +80,14 @@ data class DriveInfo(
     val total: Long? = null,
 )
 
+@Immutable
+data class DestinationSpaceState(
+    val freeBytes: Long? = null,
+    val probing: Boolean = false,
+    val error: String? = null,
+)
+
+@Immutable
 @Serializable
 data class PlanEntry(
     val id: String = "",
@@ -80,6 +97,7 @@ data class PlanEntry(
     val size: Long = 0L,
 )
 
+@Immutable
 @Serializable
 data class ArchivePlan(
     val id: String = "",
@@ -90,6 +108,7 @@ data class ArchivePlan(
     val entries: List<PlanEntry> = emptyList(),
 )
 
+@Immutable
 @Serializable
 data class ReportEntry(
     val source: String = "",
@@ -100,6 +119,7 @@ data class ReportEntry(
     val error: String = "",
 )
 
+@Immutable
 @Serializable
 data class ImportReport(
     val id: String = "",
@@ -112,9 +132,33 @@ data class ImportReport(
     val entries: List<ReportEntry> = emptyList(),
 )
 
+@Immutable
+@Serializable
+data class ImportSummary(
+    val id: String = "",
+    val status: String = "",
+    val started: String = "",
+    val finished: String = "",
+    val root: String = "",
+    val engine: String = "dart",
+    val manifestPath: String = "",
+    val manifestSaved: Boolean = true,
+    val entryCount: Int = 0,
+    val successCount: Int = 0,
+    val skippedCount: Int = 0,
+    val failedCount: Int = 0,
+    val cancelledCount: Int = 0,
+    val copiedCount: Int? = null,
+    val verifiedCount: Int? = null,
+    val source: String? = null,
+    val totalBytes: Long? = null,
+)
+
+@Immutable
 @Serializable
 data class TransferActivity(
     val kind: String = "",
+    val operationId: Long = 0,
     val label: String = "",
     val current: String = "",
     val index: Int = 0,
@@ -128,15 +172,18 @@ data class TransferActivity(
     val message: String? = null,
 )
 
+@Immutable
 @Serializable
 data class EngineState(
     val version: String = camVersion,
     val protocol: Int = 1,
     val os: String = "windows",
     val dataDirectory: String = "",
+    val sequence: Long = 0,
     val settings: AppSettings = AppSettings(),
     val source: String = "",
     val operation: String = "",
+    val operationId: Long = 0,
     val cancelRequested: Boolean = false,
     val error: String? = null,
     val scanned: Boolean = false,
@@ -149,15 +196,16 @@ data class EngineState(
     val drives: List<DriveInfo> = emptyList(),
     val plan: ArchivePlan? = null,
     val report: ImportReport? = null,
-    val history: List<ImportReport> = emptyList(),
+    val history: List<ImportSummary> = emptyList(),
     val logs: List<String> = emptyList(),
 )
 
+private val BYTES_UNITS = arrayOf("B", "KB", "MB", "GB", "TB")
+
 fun bytes(value: Number): String {
     var amount = value.toDouble()
-    val units = listOf("B", "KB", "MB", "GB", "TB")
     var unit = 0
-    while (amount >= 1024.0 && unit < units.lastIndex) {
+    while (amount >= 1024.0 && unit < BYTES_UNITS.lastIndex) {
         amount /= 1024.0
         unit++
     }
@@ -165,11 +213,12 @@ fun bytes(value: Number): String {
     val tenths = (amount * 10.0).roundToLong()
     val whole = tenths / 10L
     val frac = kotlin.math.abs(tenths % 10L)
-    return "$whole.$frac ${units[unit]}"
+    return "$whole.$frac ${BYTES_UNITS[unit]}"
 }
 
 fun statusLabel(status: String): String = when (status) {
     "completed" -> "全部校验完成"
+    "manifest_failed" -> "清单保存失败"
     "partial" -> "部分文件失败"
     "cancelled" -> "任务已取消"
     "success" -> "校验成功"
@@ -181,22 +230,22 @@ fun statusLabel(status: String): String = when (status) {
 val categories = linkedMapOf(
     "photo" to "照片 / RAW",
     "video" to "视频",
-    "proxy" to "代理",
+    "proxy" to "代理视频",
     "sidecar" to "附属文件",
 )
 
 val layers = linkedMapOf(
     "project" to "项目名称",
-    "device" to "设备名称",
+    "device" to "相机名称",
     "date" to "拍摄日期",
     "original" to "原始目录",
     "format" to "文件格式",
 )
 
-val allCopyModes = linkedMapOf(
-    "dart" to "CAM 标准复制",
-    "externalFastCopy" to "外部 FastCopy",
-    "embeddedFastCopy" to "内置 FastCopy 核心",
-)
+private val defaultArchiveRules = ArchiveRules()
 
-val availableCopyModes = mapOf("dart" to allCopyModes.getValue("dart"))
+fun archiveSchemeName(rules: ArchiveRules): String = when (rules.mode) {
+    "organized" -> if (rules == defaultArchiveRules) "推荐归档" else "自定义"
+    "original" -> "保留原卡目录结构"
+    else -> "自定义"
+}

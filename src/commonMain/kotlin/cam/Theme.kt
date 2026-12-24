@@ -11,7 +11,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import cam.resources.Res
-import cam.resources.misans_bold
 import cam.resources.misans_medium
 import cam.resources.misans_regular
 import cam.resources.misans_semibold
@@ -35,6 +34,8 @@ data class CamColors(
     val line: Color,
     val outline: Color,
     val field: Color,
+    val fieldLine: Color,
+    val fieldLabel: Color,
     val success: Color,
     val successContainer: Color,
     val danger: Color,
@@ -42,8 +43,40 @@ data class CamColors(
     val dark: Boolean,
 )
 
+private fun opaqueOver(foreground: Color, alpha: Float, background: Color): Color = Color(
+    red = foreground.red * alpha + background.red * (1f - alpha),
+    green = foreground.green * alpha + background.green * (1f - alpha),
+    blue = foreground.blue * alpha + background.blue * (1f - alpha),
+)
+
+private fun camColorScheme(dark: Boolean) = (if (dark) darkColorScheme() else lightColorScheme()).let { base ->
+    val accent = if (dark) Color(0xFF5C9DFF) else Color(0xFF0062CC)
+    val onAccent = if (dark) Color(0xFF001A33) else Color.White
+    val secondary = if (dark) Color(0x99FFFFFF) else Color(0x99000000)
+    val disabledControl = if (dark) Color(0x7AFFFFFF) else Color(0x7A000000)
+    base.copy(
+        primary = accent,
+        onPrimary = onAccent,
+        primaryText = accent,
+        labelTheme = accent,
+        link = accent,
+        containerTheme = accent,
+        containerThemeHalftone = accent.copy(alpha = if (dark) 0.40f else 0.26f),
+        secondary = accent.copy(alpha = if (dark) 0.25f else 0.12f),
+        error = if (dark) base.error else Color(0xFFB3261E),
+        success = if (dark) Color(0xFF35C448) else Color(0xFF0A731A),
+        labelSecondary = secondary,
+        labelTertiary = secondary,
+        outline = if (dark) Color(0x70FFFFFF) else Color(0x80000000),
+        focusOutline = accent,
+        disabledNeutral = secondary,
+        disabledTextFieldBorder = disabledControl,
+        quarternaryNeutral = disabledControl,
+    )
+}
+
 val LocalCamColors = staticCompositionLocalOf {
-    val light = lightColorScheme()
+    val light = camColorScheme(dark = false)
     CamColors(
         canvas = light.backgroundWithCard,
         panel = light.cardBackground,
@@ -51,14 +84,16 @@ val LocalCamColors = staticCompositionLocalOf {
         muted = light.labelSecondary,
         accent = light.primary,
         onAccent = light.onPrimary,
-        selected = light.primary.copy(alpha = 0.12f),
+        selected = opaqueOver(light.primary, 0.12f, Color.White),
         line = light.divider,
         outline = light.outline,
-        field = light.container8,
+        field = Color(0xFFF2F3F4),
+        fieldLine = Color(0xFF858585),
+        fieldLabel = Color(0xFF5F6368),
         success = light.success,
-        successContainer = light.success.copy(alpha = 0.12f),
+        successContainer = opaqueOver(light.success, 0.12f, Color.White),
         danger = light.error,
-        dangerContainer = light.error.copy(alpha = 0.10f),
+        dangerContainer = opaqueOver(light.error, 0.10f, Color.White),
         dark = false,
     )
 }
@@ -90,18 +125,17 @@ private fun TextStyles.withFont(font: FontFamily): TextStyles = defaultTextStyle
 fun CamTheme(mode: String, content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
     val dark = mode == "dark" || (mode != "light" && systemDark)
-    val couiColors = if (dark) darkColorScheme() else lightColorScheme()
-    val font = FontFamily(
-        Font(Res.font.misans_regular, weight = FontWeight.Normal),
-        Font(Res.font.misans_medium, weight = FontWeight.Medium),
-        Font(Res.font.misans_semibold, weight = FontWeight.SemiBold),
-        Font(Res.font.misans_bold, weight = FontWeight.Bold),
-    )
+    val couiColors = remember(dark) { camColorScheme(dark) }
+    val regular = Font(Res.font.misans_regular, weight = FontWeight.Normal)
+    val medium = Font(Res.font.misans_medium, weight = FontWeight.Medium)
+    val semibold = Font(Res.font.misans_semibold, weight = FontWeight.SemiBold)
+    val font = remember(regular, medium, semibold) { FontFamily(regular, medium, semibold) }
     val textStyles = remember(font) { defaultTextStyles().withFont(font) }
 
     COUITheme(colors = couiColors, textStyles = textStyles) {
         val scheme = COUITheme.colorScheme
         val semantic = remember(scheme, dark) {
+            val cardBase = if (dark) Color(0xFF1A1A1A) else Color.White
             CamColors(
                 canvas = scheme.backgroundWithCard,
                 panel = scheme.cardBackground,
@@ -109,14 +143,16 @@ fun CamTheme(mode: String, content: @Composable () -> Unit) {
                 muted = scheme.labelSecondary,
                 accent = scheme.primary,
                 onAccent = scheme.onPrimary,
-                selected = scheme.primary.copy(alpha = if (dark) 0.20f else 0.12f),
+                selected = opaqueOver(scheme.primary, if (dark) 0.20f else 0.12f, cardBase),
                 line = scheme.divider,
                 outline = scheme.outline,
-                field = scheme.container8,
+                field = if (dark) Color(0xFF202020) else Color(0xFFF2F3F4),
+                fieldLine = if (dark) Color(0xFF767676) else Color(0xFF858585),
+                fieldLabel = if (dark) Color(0xFFA3A3A3) else Color(0xFF5F6368),
                 success = scheme.success,
-                successContainer = scheme.success.copy(alpha = if (dark) 0.20f else 0.12f),
+                successContainer = opaqueOver(scheme.success, if (dark) 0.20f else 0.12f, cardBase),
                 danger = scheme.error,
-                dangerContainer = scheme.error.copy(alpha = if (dark) 0.18f else 0.10f),
+                dangerContainer = opaqueOver(scheme.error, if (dark) 0.18f else 0.10f, cardBase),
                 dark = dark,
             )
         }
