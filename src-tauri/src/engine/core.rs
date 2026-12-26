@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 const PHOTOS: &[&str] = &[
     "JPG", "JPEG", "PNG", "HEIC", "HEIF", "TIF", "TIFF", "ARW", "DNG", "CR2", "CR3", "CRW",
-    "NEF", "RAF", "RW2", "ORF", "GPR", "SRF", "SR2", "INSP",
+    "NEF", "RAF", "RW2", "ORF", "GPR", "SRF", "SR2", "INSP", "3FR", "FFF",
 ];
 const VIDEOS: &[&str] = &["MP4", "MOV", "MTS", "M2TS", "MXF", "AVI", "INSV", "360", "CRM"];
 const SIDECARS: &[&str] = &["XML", "SRT", "XMP"];
@@ -590,6 +590,7 @@ fn parse_exif_datetime(raw: &str) -> Option<i64> {
     let slice = trimmed.get(..19)?;
     NaiveDateTime::parse_from_str(slice, "%Y:%m:%d %H:%M:%S")
         .or_else(|_| NaiveDateTime::parse_from_str(slice, "%Y-%m-%d %H:%M:%S"))
+        .or_else(|_| NaiveDateTime::parse_from_str(slice, "%Y-%m-%dT%H:%M:%S"))
         .ok()
         .and_then(|ndt| Local.from_local_datetime(&ndt).earliest())
         .map(|dt| dt.timestamp_millis())
@@ -785,7 +786,7 @@ fn parse_tiff_exif_slice(tiff: &[u8]) -> (Option<i64>, Option<String>) {
     (ms, model)
 }
 
-/// Low-I/O TIFF / RAW (ARW, DNG, CR2, NEF, RW2, ORF, TIF) parser.
+/// Low-I/O TIFF / RAW (ARW, DNG, CR2, NEF, RW2, ORF, TIF, 3FR, FFF) parser.
 /// Uses the already-buffered 32 KB header when possible and seeks directly to distant IFDs
 /// instead of reading 2 MB+ of image data per file.
 fn parse_tiff_exif_file(file: &mut File, prefix: &[u8]) -> (Option<i64>, Option<String>) {
@@ -1023,7 +1024,7 @@ fn read_photo_metadata_with_buf(path: &Path, buf: &mut Vec<u8>) -> (Option<i64>,
         return parse_jpeg_exif_file(&mut file, buf);
     }
 
-    // 2. TIFF / TIFF-based RAW (ARW, DNG, CR2, NEF, RW2, ORF, TIF): direct IFD seek.
+    // 2. TIFF / TIFF-based RAW (ARW, DNG, CR2, NEF, RW2, ORF, TIF, 3FR, FFF): direct IFD seek.
     if is_tiff_header(buf).is_some() {
         return parse_tiff_exif_file(&mut file, buf);
     }
@@ -3139,6 +3140,16 @@ mod tests {
     }
 
     fn build_minimal_tiff(le: bool, model: &str, date_original: &str, exif_offset_pad: usize) -> Vec<u8> {
+        build_minimal_tiff_with_ifd0_offset(le, 8, model, date_original, exif_offset_pad)
+    }
+
+    fn build_minimal_tiff_with_ifd0_offset(
+        le: bool,
+        ifd0_offset: u32,
+        model: &str,
+        date_original: &str,
+        exif_offset_pad: usize,
+    ) -> Vec<u8> {
         let mut out = Vec::new();
         let push_u16 = |buf: &mut Vec<u8>, v: u16| {
             buf.extend_from_slice(&if le { v.to_le_bytes() } else { v.to_be_bytes() });
@@ -3147,24 +3158,27 @@ mod tests {
             buf.extend_from_slice(&if le { v.to_le_bytes() } else { v.to_be_bytes() });
         };
 
-        // Header: byte order + 42 + IFD0 offset (8)
+        // Header: byte order + 42 + IFD0 offset
         if le {
             out.extend_from_slice(b"II");
         } else {
             out.extend_from_slice(b"MM");
         }
         push_u16(&mut out, 42);
-        push_u32(&mut out, 8);
+        push_u32(&mut out, ifd0_offset);
+        if out.len() < ifd0_offset as usize {
+            out.resize(ifd0_offset as usize, 0);
+        }
 
         let mut model_bytes = model.as_bytes().to_vec();
         model_bytes.push(0);
         let mut date_bytes = date_original.as_bytes().to_vec();
         date_bytes.push(0);
 
-        // IFD0 at offset 8: 2 entries (Model 0x0110, ExifIFD 0x8769) + next IFD (4 bytes)
-        // Size of IFD0 = 2 + 2*12 + 4 = 30 -> ends at 38
-        let model_offset = 38u32;
-        let exif_ifd_offset = 38u32 + model_bytes.len() as u32 + exif_offset_pad as u32;
+        // IFD0 at ifd0_offset: 2 entries (Model 0x0110, ExifIFD 0x8769) + next IFD (4 bytes)
+        // Size of IFD0 = 2 + 2*12 + 4 = 30
+        let model_offset = ifd0_offset + 30;
+        let exif_ifd_offset = model_offset + model_bytes.len() as u32 + exif_offset_pad as u32;
         let date_offset = exif_ifd_offset + 2 + 12 + 4;
 
         push_u16(&mut out, 2);
@@ -3295,6 +3309,56 @@ mod tests {
         assert_eq!(qt_ms, Some(unix_secs * 1000));
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn hasselblad_extensions_and_iso_datetime_metadata() {
+        let base = std::env::temp_dir().join(format!(
+            "cam-test-hasselblad-a-{}",
+            Uuid::new_v4().simple()
+        ));
+        fs::create_dir_all(&base).unwrap();
+
+        for name in ["B0000079.3FR", "b0000079.3fr", "Job_0079.fff", "JOB_0079.FFF"] {
+            assert_eq!(classify_file_name(name, false), Some("photo"), "name: {name}");
+        }
+        assert_eq!(classify(Path::new("DCIM/100HBLAD/B0000079.3FR")), Some("photo"));
+        assert_eq!(classify(Path::new("DCIM/100HBLAD/Job_0079.fff")), Some("photo"));
+        assert_eq!(classify(Path::new("DCIM/100HBLAD/b0000079.3fr")), Some("photo"));
+        assert_eq!(classify(Path::new("DCIM/100HBLAD/JOB_0079.FFF")), Some("photo"));
+
+        let colon_ms = parse_exif_datetime("2023:05:03 12:45:20");
+        let iso_ms = parse_exif_datetime("2023-05-03T12:45:20");
+        assert!(colon_ms.is_some());
+        assert_eq!(iso_ms, colon_ms);
+
+        let mut buf = Vec::new();
+
+        // Phocus .FFF export: big-endian, IFD0 past the 32 KB prefix window, ISO 'T' time.
+        let fff = base.join("Job_0079.FFF");
+        let fff_bytes = build_minimal_tiff_with_ifd0_offset(
+            false,
+            600 * 1024,
+            "Hasselblad X2D 100C",
+            "2023-05-03T12:45:20",
+            0,
+        );
+        fs::write(&fff, &fff_bytes).unwrap();
+        assert_eq!(
+            read_photo_metadata_with_buf(&fff, &mut buf),
+            (iso_ms, Some("Hasselblad X2D 100C".into()))
+        );
+
+        // Camera .3FR: little-endian, IFD0 at offset 8, colon-separated time.
+        let three_fr = base.join("B0000079.3FR");
+        let three_fr_bytes = build_minimal_tiff(true, "X2D 100C", "2023:05:03 12:45:20", 0);
+        fs::write(&three_fr, &three_fr_bytes).unwrap();
+        assert_eq!(
+            read_photo_metadata_with_buf(&three_fr, &mut buf),
+            (colon_ms, Some("X2D 100C".into()))
+        );
+
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]
@@ -3645,6 +3709,8 @@ mod tests {
             "GOPR0001.GPR",
             "IMG_0001.CR3",
             "DSC00001.ARW",
+            "B0000079.3FR",
+            "Job_0079.fff",
             "C0001.LRV",
             "C0002.LRF",
             "DJI_0001.CRM",
@@ -3658,13 +3724,15 @@ mod tests {
         fs::write(src.join("DCIM/100MEDIA/thumb.THM"), b"thumb").unwrap();
 
         let out = scan_media(src.to_str().unwrap(), &AtomicBool::new(false), |_| {}).unwrap();
-        assert_eq!(out.files.len(), 9);
+        assert_eq!(out.files.len(), 11);
         let by_name = |name: &str| out.files.iter().find(|file| file.name == name).unwrap();
         assert_eq!(by_name("VID_0001.INSV").category, "video");
         assert_eq!(by_name("IMG_0001.INSP").category, "photo");
         assert_eq!(by_name("GOPR0001.GPR").category, "photo");
         assert_eq!(by_name("IMG_0001.CR3").category, "photo");
         assert_eq!(by_name("DSC00001.ARW").category, "photo");
+        assert_eq!(by_name("B0000079.3FR").category, "photo");
+        assert_eq!(by_name("Job_0079.fff").category, "photo");
         assert_eq!(by_name("C0001.LRV").category, "proxy");
         assert_eq!(by_name("C0002.LRF").category, "proxy");
         assert_eq!(by_name("DJI_0001.CRM").category, "video");
