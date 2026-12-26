@@ -282,6 +282,11 @@ internal fun CamTextField(
 }
 
 @Composable
+internal fun camChipColors(selected: Boolean): ChipColors = ChipDefaults.chipColors(
+    countColor = if (selected) COUITheme.colorScheme.onPrimary else LocalCamColors.current.muted,
+)
+
+@Composable
 internal fun camCheckboxColors(): CheckboxColors {
     val scheme = COUITheme.colorScheme
     val p = LocalCamColors.current

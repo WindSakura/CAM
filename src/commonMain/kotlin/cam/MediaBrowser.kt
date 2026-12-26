@@ -250,6 +250,7 @@ fun MediaBrowser(
                         onClick = { view = mode },
                         label = title,
                         count = count.toString(),
+                        colors = camChipColors(mode == view),
                         modifier = Modifier.testTag("media-view:$mode"),
                     )
                 }
