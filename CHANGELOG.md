@@ -1,5 +1,11 @@
 # 更新记录
 
+## 未发布
+
+- **支持哈苏 RAW**：扫描与导入识别 `.3FR`（机身直出）和 `.FFF`（Phocus 导出），按照片 RAW 归类；能读取 FFF 写成 `2023-05-03T12:45:20` 的拍摄时间，不再退回文件修改时间。
+- **相机名称自动识别哈苏机型**：如 X2D 100C 的 3FR 与 FFF 都识别为「Hasselblad X2D 100C」；`/Electronic Shutter` 这类快门后缀会去掉。
+- **识别大疆 L1D-20c / L2D-20c**：Mavic 2 Pro 与 Mavic 3 照片的相机名称识别为「DJI 飞行器」，不再留空。
+
 ## 4.2.2 · 2026-12-13
 
 - **修复冷启动状态角标乱码（`□□□`）**：绕开 COUI 2.1.0 `TagView` 内部构造 `TextStyle` 时漏传 `fontFamily` 的上游缺陷，`Badge` 改用 `SquircleShape(COUIRoundCorner.S)` + 绑定内嵌 `MiSans` 的 `COUITheme.textStyles.tag`，彻底消除 WasmJs 离线冷启动首帧出现三个方块的问题。
