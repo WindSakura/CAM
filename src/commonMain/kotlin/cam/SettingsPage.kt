@@ -67,7 +67,6 @@ fun SettingsPage(c: CamController) {
                     item(key = "version") {
                         BasicComponent(
                             title = "CAM $camVersion",
-                            summary = "Tauri v2 · Compose WasmJs · COUI 2.1.0 · Rust 原生引擎\n界面字体：MiSans · 小米",
                         )
                     }
                     item(key = "local") {
@@ -89,6 +88,10 @@ fun SettingsPage(c: CamController) {
                     }
                 }
             }
+            Label(
+                "Tauri v2 · Compose WasmJs · COUI 2.1.0 · Rust 原生引擎 · 界面字体 MiSans（小米）",
+                Modifier.padding(horizontal = 16.dp),
+            )
         }
     }
 }
