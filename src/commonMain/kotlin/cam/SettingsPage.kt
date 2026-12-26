@@ -115,10 +115,11 @@ private fun BindingPanel(c: CamController, enabled: Boolean, s: AppSettings) {
     }
     var showOther by remember { mutableStateOf(false) }
     CamCategory(title = "存储卡绑定相机")
+    Label(
+        "使用存储卡序列号绑定相机名称；扫描时识别出的相机名称仅填入空白的相机名称，手动绑定优先，不覆盖已填写内容。网络共享不建立卷绑定。",
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+    )
     Card(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
-            Label("使用存储卡序列号绑定相机名称；扫描时识别出的相机名称仅填入空白的相机名称，手动绑定优先，不覆盖已填写内容。网络共享不建立卷绑定。")
-        }
         CardListGroup {
             if (primarySerials.isEmpty() && otherSerials.isEmpty()) {
                 item(key = "binding-empty") {
