@@ -244,7 +244,9 @@ fun TransferDock(c: CamController) {
         else -> state.actionEnabled
     }
     if (c.page != 0) {
-        CompactTransferDock(state, c.reduceMotion, onReturnImport = { c.navigate(0) }) { DockProgress(c) }
+        if (c.operation.isNotEmpty() || !c.backgroundOperation.isNullOrEmpty() || c.submitting || c.closing || c.report != null) {
+            CompactTransferDock(state, c.reduceMotion, onReturnImport = { c.navigate(0) }) { DockProgress(c) }
+        }
     } else {
         ImportHeaderDock(c, state, enabled, onAction)
     }
