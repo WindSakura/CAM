@@ -260,7 +260,6 @@ private fun ImportHeaderDock(c: CamController, state: TransferDockState, enabled
     val syncing = c.submitting || (c.state.scanned && (c.settingsDirty || c.selectionPending || operation == "plan"))
     val visibleReport = c.report != null && !busy && !c.settingsDirty && !c.selectionPending && !c.submitting && !c.closing
     val visibleStatus = c.closing || syncing || busy
-    if (!visibleStatus && !visibleReport && !c.state.scanned) return
     Box(
         Modifier.fillMaxWidth().heightIn(min = 40.dp).testTag("transfer-dock"),
         contentAlignment = Alignment.CenterEnd,
@@ -384,27 +383,33 @@ private fun ImportReadyHeader(c: CamController, state: TransferDockState, onActi
 private fun ImportReasonHeader(state: TransferDockState) {
     val p = LocalCamColors.current
     val scheme = COUITheme.colorScheme
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-        Text(
-            state.title,
-            modifier = Modifier.fillMaxWidth(),
-            style = COUITheme.textStyles.bodyM,
-            color = if (state.tone == DockTone.Warning) p.danger else scheme.labelPrimary,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (state.summary.isNotBlank()) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.End) {
             Text(
-                state.summary,
-                modifier = Modifier.fillMaxWidth(),
-                style = COUITheme.textStyles.description,
-                color = p.muted,
+                state.title,
+                style = COUITheme.textStyles.bodyS,
+                color = if (state.tone == DockTone.Warning) p.danger else scheme.labelPrimary,
                 textAlign = TextAlign.End,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (state.summary.isNotBlank()) {
+                Text(
+                    state.summary,
+                    style = COUITheme.textStyles.description,
+                    color = p.muted,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
+        Spacer(Modifier.width(12.dp))
+        Action(state.actionLabel, primary = true, enabled = false) {}
     }
 }
 
