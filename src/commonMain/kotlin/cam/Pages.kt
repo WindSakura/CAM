@@ -18,7 +18,6 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Chip
 import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -107,11 +106,11 @@ fun StructurePage(c: CamController) {
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = pageEdgeClearance),
         ) {
-            PreferenceCategory(
+            CamCategory(
                 title = "归档方案",
                 endWidget = { ArchiveHeaderStatus(c, enabled, rules, defaultRules) },
             )
-            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            Card(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 CardListGroup {
                     if (c.settingsSaveError != null) {
                         item(key = "save-error") {
@@ -268,9 +267,9 @@ fun StructurePage(c: CamController) {
                     }
                 }
             }
-            PreferenceCategory(title = "文件命名")
+            CamCategory(title = "文件命名")
             Card(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+                Modifier.fillMaxWidth().padding(bottom = 16.dp),
                 insideMargin = PaddingValues(16.dp),
             ) {
                 Label("点击可用字段插入模板；扩展名由 CAM 保留，无效路径字符替换为下划线。")
@@ -316,9 +315,9 @@ fun StructurePage(c: CamController) {
                 Spacer(Modifier.height(10.dp))
                 Label("{model} 优先用素材记录的相机型号，缺失时用当前相机名称；{device} 用当前相机名称。")
             }
-            PreferenceCategory(title = "同名文件处理")
+            CamCategory(title = "同名文件处理")
             Card(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+                Modifier.fillMaxWidth().padding(bottom = 16.dp),
                 insideMargin = PaddingValues(16.dp),
             ) {
                 Label("不静默覆盖，逐文件核对目标文件内容。")
@@ -422,9 +421,9 @@ private fun SameNameCase(index: String, title: String, detail: String, sample: S
 @Composable
 private fun ExamplePathPanel(example: ExampleSnapshot, updating: Boolean) {
     val p = LocalCamColors.current
-    PreferenceCategory(title = "示例路径")
+    CamCategory(title = "示例路径")
     Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+        Modifier.fillMaxWidth().padding(bottom = 16.dp),
         insideMargin = PaddingValues(16.dp),
     ) {
         Label("按一张 ARW、一段 MP4、一个 XML 示例生成；变更部分高亮。")

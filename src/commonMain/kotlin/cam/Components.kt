@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.*
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.preference.WindowDropdownPreference
 import io.github.suqi8.coui.kmp.popup.WindowDropdownPopup
@@ -502,6 +503,13 @@ fun ToggleRow(title: String, summary: String? = null, checked: Boolean, enabled:
         enabled = enabled,
     )
 }
+
+@Composable
+fun CamCategory(title: String, endWidget: (@Composable RowScope.() -> Unit)? = null) = PreferenceCategory(
+    title = title,
+    insideMargin = PaddingValues(start = 16.dp, end = if (endWidget != null) 8.dp else 16.dp),
+    endWidget = endWidget,
+)
 
 @Composable
 fun CheckRow(text: String, state: ToggleableState, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {

@@ -11,7 +11,6 @@ import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 @Composable
@@ -24,8 +23,8 @@ fun SettingsPage(c: CamController) {
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = pageEdgeClearance),
         ) {
-            PreferenceCategory(title = "外观与反馈")
-            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            CamCategory(title = "外观与反馈")
+            Card(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 CardListGroup {
                     item(key = "theme") {
                         Choice(
@@ -48,8 +47,8 @@ fun SettingsPage(c: CamController) {
                     }
                 }
             }
-            PreferenceCategory(title = "存储卡")
-            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            CamCategory(title = "存储卡")
+            Card(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 CardListGroup {
                     item(key = "watch-cards") {
                         ToggleRow(
@@ -62,8 +61,8 @@ fun SettingsPage(c: CamController) {
                 }
             }
             BindingPanel(c, enabled, s)
-            PreferenceCategory(title = "关于 CAM")
-            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            CamCategory(title = "关于 CAM")
+            Card(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 CardListGroup {
                     item(key = "version") {
                         BasicComponent(
@@ -112,8 +111,8 @@ private fun BindingPanel(c: CamController, enabled: Boolean, s: AppSettings) {
             .map { it.serial }.distinct()
     }
     var showOther by remember { mutableStateOf(false) }
-    PreferenceCategory(title = "存储卡绑定相机")
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+    CamCategory(title = "存储卡绑定相机")
+    Card(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
         Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
             Label("使用存储卡序列号绑定相机名称；扫描时识别出的相机名称仅填入空白的相机名称，手动绑定优先，不覆盖已填写内容。网络共享不建立卷绑定。")
         }
