@@ -3,12 +3,15 @@ package cam
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.SmallTitle
 import io.github.suqi8.coui.kmp.basic.Text
@@ -24,8 +27,14 @@ fun Workspace(c: CamController) {
             if (maxWidth >= 1300.dp) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     BatchPanel(c, Modifier.weight(1f).fillMaxHeight())
-                    ScrollColumn(Modifier.width(350.dp).fillMaxHeight()) { ImportPanel(c) }
-                    ScrollColumn(Modifier.width(350.dp).fillMaxHeight()) { PreviewPanel(c, page = 0, stage = c.readiness.stage) }
+                    ImportPanel(c, Modifier.width(350.dp).fillMaxHeight(), fillHeight = true)
+                    PreviewPanel(
+                        c,
+                        0,
+                        Modifier.width(350.dp).fillMaxHeight(),
+                        fillHeight = true,
+                        stage = c.readiness.stage,
+                    )
                 }
             } else if (maxWidth >= 900.dp) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -154,7 +163,29 @@ private fun BatchPanel(c: CamController, modifier: Modifier) {
 }
 
 @Composable
-fun ImportPanel(c: CamController) {
+fun ImportPanel(c: CamController, modifier: Modifier = Modifier.fillMaxWidth(), fillHeight: Boolean = false) {
+    Panel(modifier) {
+        StepTitle(3, "导入配置", c.readiness.stage)
+        PanelBody(fillHeight, top = 12.dp) { ImportPanelBody(c) }
+    }
+}
+
+@Composable
+private fun ColumnScope.PanelBody(fillHeight: Boolean, top: Dp, content: @Composable ColumnScope.() -> Unit) {
+    if (fillHeight) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(top))
+            content()
+            Spacer(Modifier.height(pageEdgeClearance))
+        }
+    } else {
+        Spacer(Modifier.height(top))
+        content()
+    }
+}
+
+@Composable
+private fun ImportPanelBody(c: CamController) {
     val enabled = c.ready && !c.busy && !c.submitting && !c.closing
     val s = c.settings
     val p = LocalCamColors.current
@@ -171,130 +202,95 @@ fun ImportPanel(c: CamController) {
     val requiredBytes = destinationRequiredBytes(selectedBytes)
     val insufficient = destination.isNotEmpty() && c.state.selectedCount > 0 &&
         destinationSpaceInsufficient(freeBytes, selectedBytes)
-    Panel(Modifier.fillMaxWidth()) {
-        StepTitle(3, "导入配置", c.readiness.stage)
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Field(
-                label = "目标素材库",
-                value = s.destination,
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-                placeholder = if (c.isMacOs) "/Volumes/素材库" else "例如 D:\\素材库",
-            ) { dest -> c.updateSettings { it.copy(destination = dest) } }
-            Action("选择", enabled) { c.chooseDirectory { dest -> c.updateSettings { it.copy(destination = dest) } } }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Field(
-                label = "项目名称",
-                value = s.project,
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-                placeholder = "例如 商业拍摄",
-            ) { v -> c.updateSettings { it.copy(project = v) } }
-            Field(
-                label = "相机名称",
-                value = s.device,
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-                placeholder = "例如 A7M4",
-            ) { v -> c.updateSettings { it.copy(device = v) } }
-        }
-        Spacer(Modifier.height(12.dp))
-        SmallTitle(
-            text = "需要导入的类别",
-            insideMargin = PaddingValues(top = 10.dp, bottom = 4.dp),
-        )
-        categories.entries.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { (key, label) ->
-                    val checked = key in s.categories
-                    CheckRow(label, if (checked) ToggleableState.On else ToggleableState.Off, enabled, Modifier.weight(1f)) {
-                        val next = if (checked) s.categories - key else s.categories + key
-                        c.updateSettings { it.copy(categories = next) }
-                    }
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Field(
+            label = "目标素材库",
+            value = s.destination,
+            enabled = enabled,
+            modifier = Modifier.weight(1f),
+            placeholder = if (c.isMacOs) "/Volumes/素材库" else "例如 D:\\素材库",
+        ) { dest -> c.updateSettings { it.copy(destination = dest) } }
+        Action("选择", enabled) { c.chooseDirectory { dest -> c.updateSettings { it.copy(destination = dest) } } }
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Field(
+            label = "项目名称",
+            value = s.project,
+            enabled = enabled,
+            modifier = Modifier.weight(1f),
+            placeholder = "例如 商业拍摄",
+        ) { v -> c.updateSettings { it.copy(project = v) } }
+        Field(
+            label = "相机名称",
+            value = s.device,
+            enabled = enabled,
+            modifier = Modifier.weight(1f),
+            placeholder = "例如 A7M4",
+        ) { v -> c.updateSettings { it.copy(device = v) } }
+    }
+    Spacer(Modifier.height(12.dp))
+    SmallTitle(
+        text = "需要导入的类别",
+        insideMargin = PaddingValues(top = 10.dp, bottom = 4.dp),
+    )
+    categories.entries.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { (key, label) ->
+                val checked = key in s.categories
+                CheckRow(label, if (checked) ToggleableState.On else ToggleableState.Off, enabled, Modifier.weight(1f)) {
+                    val next = if (checked) s.categories - key else s.categories + key
+                    c.updateSettings { it.copy(categories = next) }
                 }
             }
         }
-        val excluded = categories.entries.filter { it.key !in s.categories }.map { it.value }
-        Spacer(Modifier.height(4.dp))
-        Label(if (excluded.isEmpty()) "全部类别均导入" else "未导入：${excluded.joinToString("、")}")
-        Spacer(Modifier.height(2.dp))
-        Label("代理视频含 LRF/LRV 及代理目录视频；附属文件含 XML、SRT、XMP。")
-        RuleLine()
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label("归档方案：${archiveSchemeName(s.rules)}", Modifier.weight(1f))
-            Action("修改", compact = true, enabled = !c.closing) { c.navigate(1) }
-        }
-        Spacer(Modifier.height(6.dp))
-        when {
-            destination.isEmpty() -> Label("目标可用空间：填写目标素材库后读取")
-            insufficient -> Label(
-                "目标可用空间不足：可用 ${bytes(freeBytes ?: 0L)}，需要 ${bytes(requiredBytes)}（含 1 MB 预留）",
-                color = p.danger,
-            )
-            space.probing -> Label("目标可用空间：读取中…")
-            space.error != null -> Label(
-                "目标可用空间：${space.error}",
-                color = p.danger,
-            )
-            freeBytes != null -> Label("目标可用空间：${bytes(freeBytes)}")
-            else -> Label("目标可用空间：未知")
-        }
+    }
+    val excluded = categories.entries.filter { it.key !in s.categories }.map { it.value }
+    Spacer(Modifier.height(4.dp))
+    Label(if (excluded.isEmpty()) "全部类别均导入" else "未导入：${excluded.joinToString("、")}")
+    Spacer(Modifier.height(2.dp))
+    Label("代理视频含 LRF/LRV 及代理目录视频；附属文件含 XML、SRT、XMP。")
+    RuleLine()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Label("归档方案：${archiveSchemeName(s.rules)}", Modifier.weight(1f))
+        Action("修改", compact = true, enabled = !c.closing) { c.navigate(1) }
+    }
+    Spacer(Modifier.height(6.dp))
+    when {
+        destination.isEmpty() -> Label("目标可用空间：填写目标素材库后读取")
+        insufficient -> Label(
+            "目标可用空间不足：可用 ${bytes(freeBytes ?: 0L)}，需要 ${bytes(requiredBytes)}（含 1 MB 预留）",
+            color = p.danger,
+        )
+        space.probing -> Label("目标可用空间：读取中…")
+        space.error != null -> Label(
+            "目标可用空间：${space.error}",
+            color = p.danger,
+        )
+        freeBytes != null -> Label("目标可用空间：${bytes(freeBytes)}")
+        else -> Label("目标可用空间：未知")
     }
 }
 
 @Composable
-fun PreviewPanel(c: CamController, page: Int, stage: Int? = null) {
+fun PreviewPanel(
+    c: CamController,
+    page: Int,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    fillHeight: Boolean = false,
+    stage: Int? = null,
+) {
     val plan = c.plan?.takeUnless { c.settingsDirty || c.selectionPending || c.operation == "scan" || c.operation == "plan" }
     val entries = plan?.entries ?: emptyList()
     LaunchedEffect(plan == null, c.page) { if (c.page == page && plan == null) c.previewDialog = false }
-    Panel(Modifier.fillMaxWidth()) {
+    Panel(modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 if (stage != null) StepTitle(4, "目标路径预览", stage) else SectionTitle("目标路径预览")
             }
             if (entries.isNotEmpty()) Action("全部路径", compact = true) { c.previewDialog = true }
         }
-        Spacer(Modifier.height(10.dp))
-        if (plan == null) {
-            when {
-                c.settingsSaveError != null || c.selectionSaveFailed -> {
-                    Label("保存失败，预览待更新。")
-                    Action("重试并更新预览", enabled = !c.busy && !c.submitting && !c.closing, compact = true, onClick = c::retryPreview)
-                }
-                c.settingsDirty || c.selectionPending || c.operation == "plan" -> Label("正在更新预览…")
-                !c.state.error.isNullOrBlank() -> Label(
-                    c.state.error.orEmpty(),
-                    color = LocalCamColors.current.danger,
-                )
-                else -> Label("选择素材并填写目标、项目、相机名称后生成真实路径。")
-            }
-        } else {
-            PathText(plan.root)
-            Spacer(Modifier.height(12.dp))
-            val tree = remember(plan.id) { previewTree(entries.take(12).map { it.relative }) }
-            tree.forEach { node ->
-                Row(Modifier.padding(start = (node.depth.coerceAtMost(5) * 12).dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CamIcon(if (node.folder) "folder" else "file", Modifier.size(15.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text(node.name, style = COUITheme.textStyles.bodyXS, color = COUITheme.colorScheme.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (entries.size > 12) {
-                Spacer(Modifier.height(9.dp))
-                Label("预览前 12 个文件，共 ${entries.size} 个；点击“全部路径”查看完整路径。")
-            }
-            plan.warnings.take(8).forEach {
-                Spacer(Modifier.height(8.dp))
-                Label(it, color = LocalCamColors.current.danger)
-            }
-            if (plan.warnings.size > 8) {
-                Spacer(Modifier.height(8.dp))
-                Label("还有 ${plan.warnings.size - 8} 条提示未展开")
-            }
-        }
+        PanelBody(fillHeight, top = 10.dp) { PreviewPanelBody(c, plan, entries) }
     }
     WindowDialog(
         show = c.page == page && c.previewDialog && plan != null,
@@ -314,6 +310,47 @@ fun PreviewPanel(c: CamController, page: Int, stage: Int? = null) {
             }
             Spacer(Modifier.height(14.dp))
             Action("关闭", modifier = Modifier.fillMaxWidth()) { c.previewDialog = false }
+        }
+    }
+}
+
+@Composable
+private fun PreviewPanelBody(c: CamController, plan: ArchivePlan?, entries: List<PlanEntry>) {
+    if (plan == null) {
+        when {
+            c.settingsSaveError != null || c.selectionSaveFailed -> {
+                Label("保存失败，预览待更新。")
+                Action("重试并更新预览", enabled = !c.busy && !c.submitting && !c.closing, compact = true, onClick = c::retryPreview)
+            }
+            c.settingsDirty || c.selectionPending || c.operation == "plan" -> Label("正在更新预览…")
+            !c.state.error.isNullOrBlank() -> Label(
+                c.state.error.orEmpty(),
+                color = LocalCamColors.current.danger,
+            )
+            else -> Label("选择素材并填写目标、项目、相机名称后生成真实路径。")
+        }
+    } else {
+        PathText(plan.root)
+        Spacer(Modifier.height(12.dp))
+        val tree = remember(plan.id) { previewTree(entries.take(12).map { it.relative }) }
+        tree.forEach { node ->
+            Row(Modifier.padding(start = (node.depth.coerceAtMost(5) * 12).dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                CamIcon(if (node.folder) "folder" else "file", Modifier.size(15.dp))
+                Spacer(Modifier.width(7.dp))
+                Text(node.name, style = COUITheme.textStyles.bodyXS, color = COUITheme.colorScheme.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (entries.size > 12) {
+            Spacer(Modifier.height(9.dp))
+            Label("预览前 12 个文件，共 ${entries.size} 个；点击“全部路径”查看完整路径。")
+        }
+        plan.warnings.take(8).forEach {
+            Spacer(Modifier.height(8.dp))
+            Label(it, color = LocalCamColors.current.danger)
+        }
+        if (plan.warnings.size > 8) {
+            Spacer(Modifier.height(8.dp))
+            Label("还有 ${plan.warnings.size - 8} 条提示未展开")
         }
     }
 }
