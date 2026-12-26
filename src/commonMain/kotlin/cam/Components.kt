@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
@@ -306,6 +307,7 @@ fun Action(
     enabled: Boolean = true,
     primary: Boolean = false,
     compact: Boolean = false,
+    containerColor: Color = Color.Unspecified,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -319,6 +321,7 @@ fun Action(
         )
     } else {
         ButtonDefaults.textButtonColors(
+            color = containerColor.takeOrElse { scheme.secondaryButton },
             disabledTextColor = scheme.labelSecondary,
         )
     }

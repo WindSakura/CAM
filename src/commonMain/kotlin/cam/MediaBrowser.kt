@@ -453,7 +453,7 @@ private fun MediaBatchRow(
             Text("${batch.start} – ${batch.end}", style = COUITheme.textStyles.bodyS, color = scheme.labelPrimary)
             Label("${item.ids.size} 个素材  ·  ${bytes(item.bytes)}")
         }
-        Action(if (expanded) "收起" else "查看", compact = true, onClick = onExpand)
+        Action(if (expanded) "收起" else "查看", compact = true, containerColor = scheme.cardBackground, onClick = onExpand)
     }
 }
 
