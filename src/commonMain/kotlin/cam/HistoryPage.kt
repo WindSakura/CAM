@@ -292,7 +292,7 @@ private fun LogPanel(
     val danger = LocalCamColors.current.danger
     val operation = c.operation
     val cancellableOperation = operation == "backup" || operation == "reports"
-    val cancelRequested = c.state.cancelRequested
+    val cancelRequested = c.cancelRequested
     val archiveReady = c.ready && !c.busy && !c.submitting && !c.closing && detail != null && failure == null
     LaunchedEffect(view, selected?.id, filteringUnfinished) { list.scrollToItem(0) }
     Panel(modifier) {

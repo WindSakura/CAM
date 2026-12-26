@@ -50,6 +50,7 @@ fun transferDockState(
     selectionPending: Boolean = false,
     submitting: Boolean = false,
     backgroundOperation: String? = null,
+    cancelPending: Boolean = false,
 ): TransferDockState {
     val operation = state.operation
     val backgroundPending = operation.isEmpty() && !backgroundOperation.isNullOrEmpty()
@@ -88,12 +89,13 @@ fun transferDockState(
     val nextBatchSpaceSummary = readiness?.summary?.takeIf { it.isNotBlank() } ?: "目标磁盘空间不足"
     val canStart = ready && !busy && !settingsDirty && !closing && !selectionPending && !submitting &&
         state.plan != null && (readiness?.canImport ?: true)
-    val cancelRequested = state.cancelRequested
+    val cancelRequested = state.cancelRequested || cancelPending
+    val finishing = transferring && activity?.message != null
     val count = state.selectedCount
     val title = when {
         closing -> "正在停止任务并保存设置"
         submitting -> "正在提交导入任务"
-        cancelRequested && cancellable -> "正在取消任务"
+        cancelRequested && cancellable && !finishing -> "正在取消任务"
         scanning -> "正在扫描素材"
         operation == "devices" -> "正在读取存储卡或磁盘"
         backingUp -> "正在从主盘备份"
@@ -124,6 +126,8 @@ fun transferDockState(
             "reports" -> "正在准备导出导入报告，请稍候"
             else -> "正在准备后台任务，请稍候"
         }
+        finishing -> "正在保存导入记录"
+        cancelRequested && cancellable -> if (scanning) "正在取消扫描任务" else "正在停止并清理未完成的文件"
         transferring -> activity?.current?.ifEmpty { null } ?: "正在准备文件与校验信息"
         backingUp -> activity?.current?.ifEmpty { null } ?: "正在从主盘备份素材，请稍候"
         exportingReports -> activity?.current?.ifEmpty { null } ?: "正在导出导入报告，请稍候"
@@ -139,7 +143,7 @@ fun transferDockState(
             }
             if (scanActivity.current.isBlank()) scanned else "$scanned · ${scanActivity.current}"
         }
-        scanning -> if (cancelRequested) "正在取消扫描任务" else "扫描完成后可选择拍摄日期和批次"
+        scanning -> "扫描完成后可选择拍摄日期和批次"
         syncing -> when {
             settingsDirty || operation == "plan" -> readiness?.summary?.ifBlank { null } ?: "正在同步配置与预览"
             else -> "正在同步已选素材与预览"
@@ -155,18 +159,18 @@ fun transferDockState(
         summary = summary,
         displayTitle = displayTitle,
         action = when {
-            cancellable -> DockAction.Cancel
+            cancellable && !finishing -> DockAction.Cancel
             report != null && retryable -> DockAction.Retry
             else -> DockAction.Import
         },
         actionLabel = when {
-            cancellable -> if (cancelRequested || closing) "正在取消" else "取消任务"
+            cancellable && !finishing -> if (cancelRequested || closing) "正在取消" else "取消任务"
             report != null && retryable -> "重试未完成文件"
             visibleReport != null -> "再次导入"
             else -> "开始导入并校验"
         },
         actionEnabled = when {
-            cancellable -> !cancelRequested && !closing
+            cancellable && !finishing -> !cancelRequested && !closing
             report != null && retryable -> ready && !settingsDirty && !closing && !selectionPending && !submitting
             else -> canStart
         },
@@ -217,7 +221,8 @@ fun TransferDock(c: CamController) {
     val headerActivity by remember(c) {
         derivedStateOf {
             c.activity?.let { TransferActivity(kind = it.kind, label = it.label, current = it.current,
-                index = if (it.kind == "scan") it.index else 0, count = if (it.kind == "scan") it.count else 0) }
+                index = if (it.kind == "scan") it.index else 0, count = if (it.kind == "scan") it.count else 0,
+                message = it.message) }
         }
     }
     val state = transferDockState(
@@ -231,6 +236,7 @@ fun TransferDock(c: CamController) {
         selectionPending = c.selectionPending,
         submitting = c.submitting,
         backgroundOperation = c.backgroundOperation,
+        cancelPending = c.cancelRequested,
     )
     val onAction: (DockAction) -> Unit = remember(c) {
         { action ->
@@ -302,7 +308,7 @@ private fun ImportStatusHeader(c: CamController, state: TransferDockState, enabl
 
 @Composable
 private fun DockDetail(c: CamController, state: TransferDockState) {
-    val live = c.activity?.takeIf { c.transferring && it.kind == "import" }
+    val live = c.activity?.takeIf { c.transferring && !c.closing && !c.cancelRequested && it.kind == "import" && it.message == null }
     Text(
         if (live != null) importStats(live, withFile = true) else state.summary,
         modifier = Modifier.fillMaxWidth(),
@@ -506,7 +512,7 @@ private fun DockProgressBar(c: CamController) {
 
 @Composable
 private fun CompactDockProgress(c: CamController) {
-    val live = c.activity?.takeIf { c.transferring && it.kind == "import" }
+    val live = c.activity?.takeIf { c.transferring && !c.closing && !c.cancelRequested && it.kind == "import" && it.message == null }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         DockProgressBar(c)
         if (live != null) {

@@ -233,6 +233,102 @@ class CamUiLogicTest {
             assertEquals(DockAction.Cancel, dock.action, operation)
             assertFalse(dock.actionEnabled, operation)
         }
+        for (operation in listOf("scan", "import", "backup", "reports")) {
+            val dock = transferDockState(
+                state = EngineState(operation = operation),
+                activity = null,
+                ready = true,
+                settingsDirty = false,
+                closing = false,
+                cancelPending = true,
+            )
+            assertEquals("正在取消任务", dock.title, operation)
+            assertEquals("正在取消", dock.actionLabel, operation)
+            assertEquals(DockAction.Cancel, dock.action, operation)
+            assertFalse(dock.actionEnabled, operation)
+            assertEquals(
+                if (operation == "scan") "正在取消扫描任务" else "正在停止并清理未完成的文件",
+                dock.summary,
+                operation,
+            )
+        }
+    }
+
+    @Test
+    fun finishedImportActivityShowsSavingWithoutCancel() {
+        val cancelled = transferDockState(
+            state = EngineState(operation = "import"),
+            activity = TransferActivity(
+                kind = "import",
+                label = "导入已取消",
+                index = 10,
+                count = 10,
+                message = "导入已取消",
+            ),
+            ready = true,
+            settingsDirty = false,
+            closing = false,
+            cancelPending = true,
+        )
+        assertEquals("导入已取消", cancelled.title)
+        assertEquals("正在保存导入记录", cancelled.summary)
+        assertTrue(cancelled.action != DockAction.Cancel)
+        assertTrue(cancelled.showProgress)
+
+        val finished = transferDockState(
+            state = EngineState(operation = "import"),
+            activity = TransferActivity(
+                kind = "import",
+                label = "导入校验完成",
+                index = 10,
+                count = 10,
+                message = "导入校验完成",
+            ),
+            ready = true,
+            settingsDirty = false,
+            closing = false,
+            cancelPending = false,
+        )
+        assertEquals("导入校验完成", finished.title)
+        assertEquals("正在保存导入记录", finished.summary)
+    }
+
+    @Test
+    fun pendingCancelClearsWhenOperationEndsOrChanges() {
+        assertEquals(5L, pendingCancelFor(5, "import", 5))
+        assertNull(pendingCancelFor(5, "", 5))
+        assertNull(pendingCancelFor(5, "import", 6))
+        assertNull(pendingCancelFor(null, "import", 5))
+    }
+
+    @Test
+    fun importStatsShowsLargeFileProgressAndNameLast() {
+        val small = TransferActivity(
+            kind = "import",
+            current = "F:\\DCIM\\100MSDCF\\A.ARW",
+            index = 3,
+            count = 10,
+            fileBytes = 130L,
+            fileTotal = 260L,
+            doneBytes = 1024L * 1024,
+            totalBytes = 2048L * 1024,
+            speed = 512.0 * 1024,
+            progress = 0.5,
+        )
+        val smallWithFile = importStats(small, withFile = true)
+        assertFalse(smallWithFile.contains("当前文件"))
+        assertTrue(smallWithFile.endsWith("A.ARW"))
+        val smallWithoutFile = importStats(small, withFile = false)
+        assertFalse(smallWithoutFile.contains("当前文件"))
+        assertFalse(smallWithoutFile.endsWith("A.ARW"))
+
+        val large = small.copy(fileTotal = 200L * 1024 * 1024, fileBytes = 50L * 1024 * 1024)
+        val largeWithFile = importStats(large, withFile = true)
+        assertTrue(largeWithFile.contains("当前文件"))
+        assertTrue(largeWithFile.endsWith("A.ARW"))
+        val largeWithoutFile = importStats(large, withFile = false)
+        assertFalse(largeWithoutFile.contains("当前文件"))
+        assertFalse(largeWithoutFile.endsWith("A.ARW"))
     }
 
     @Test

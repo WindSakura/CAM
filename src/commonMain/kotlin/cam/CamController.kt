@@ -143,6 +143,9 @@ internal fun backgroundStartAllowed(active: String?, ready: Boolean, busy: Boole
 
 internal fun errorClearAllowed(active: String?): Boolean = active == null
 
+internal fun pendingCancelFor(pendingId: Long?, operation: String, operationId: Long): Long? =
+    pendingId?.takeIf { operation.isNotEmpty() && it == operationId }
+
 internal fun commandNotice(raw: String, fallback: String): String =
     raw.trim().ifEmpty { fallback }
 
@@ -175,6 +178,7 @@ class CamController(
     private var settingsRevision = 0
     private var selectionRevision = 0
     private var submission by mutableStateOf<SubmissionVersion?>(null)
+    private var cancelPendingId by mutableStateOf<Long?>(null)
     private var settingsTimer: Job? = null
     private var selectionTimer: Job? = null
     private val actions = Mutex()
@@ -225,6 +229,7 @@ class CamController(
     val canRetry get() = ready && !busy && !closing && !settingsDirty && !selectionPending && !submitting &&
         report?.entries?.any { it.status == "failed" || it.status == "cancelled" } == true
     val error get() = commandError ?: settingsSaveError ?: state.error?.ifEmpty { null }
+    val cancelRequested get() = state.cancelRequested || pendingCancelFor(cancelPendingId, operation, state.operationId) != null
     val dataDirectory get() = state.dataDirectory
     val canUseImportShortcuts get() = page == 0 && ready && !busy && !submitting && !closing &&
         !confirmClose && closeSaveError == null && !previewDialog && !choosingDirectory
@@ -329,6 +334,7 @@ class CamController(
             selectedIds = state.selectedIds.takeIf { it == next.selectedIds } ?: next.selectedIds,
             report = state.report?.takeIf { it == next.report } ?: next.report,
         )
+        cancelPendingId = pendingCancelFor(cancelPendingId, next.operation, next.operationId)
         ready = true
         if (importCompleted(previousOperation, next.operation)) {
             val sound = completionSound(next.report?.status, next.error)
@@ -511,7 +517,14 @@ class CamController(
     }
 
     fun cancel() {
-        scope.launch { reportFailure { bridge.invoke("cam_cancel") } }
+        if (operation.isEmpty()) return
+        val id = state.operationId
+        cancelPendingId = id
+        scope.launch {
+            var sent = false
+            reportFailure { bridge.invoke("cam_cancel"); sent = true }
+            if (!sent && cancelPendingId == id) cancelPendingId = null
+        }
     }
 
     fun refreshDrives() {
