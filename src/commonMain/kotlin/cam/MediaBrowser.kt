@@ -131,6 +131,7 @@ fun MediaBrowser(
     scanning: Boolean,
     enabled: Boolean,
     source: String,
+    stage: Int,
     warnings: List<String>,
     totalSourceCount: Int = files.size,
     modifier: Modifier = Modifier,
@@ -191,8 +192,7 @@ fun MediaBrowser(
     Panel(modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                SectionTitle("日期与拍摄批次")
-                Label("已选 $selectedCount 个  ·  ${bytes(selectedBytes)}")
+                StepTitle(2, "日期与拍摄批次", stage, summary = "已选 $selectedCount 个  ·  ${bytes(selectedBytes)}")
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,

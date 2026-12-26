@@ -1,6 +1,5 @@
 package cam
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,29 +19,27 @@ import io.github.suqi8.coui.kmp.window.WindowDialog
 fun Workspace(c: CamController) {
     Column(Modifier.fillMaxSize()) {
         SourcePanel(c)
-        Spacer(Modifier.height(10.dp))
-        ImportJourney(c.readiness)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(14.dp))
         BoxWithConstraints(Modifier.weight(1f)) {
             if (maxWidth >= 1300.dp) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     BatchPanel(c, Modifier.weight(1f).fillMaxHeight())
                     ScrollColumn(Modifier.width(350.dp).fillMaxHeight()) { ImportPanel(c) }
-                    ScrollColumn(Modifier.width(350.dp).fillMaxHeight()) { PreviewPanel(c, page = 0) }
+                    ScrollColumn(Modifier.width(350.dp).fillMaxHeight()) { PreviewPanel(c, page = 0, stage = c.readiness.stage) }
                 }
             } else if (maxWidth >= 900.dp) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     BatchPanel(c, Modifier.weight(1f).fillMaxHeight())
                     ScrollColumn(Modifier.width(370.dp).fillMaxHeight()) {
                         ImportPanel(c)
-                        PreviewPanel(c, page = 0)
+                        PreviewPanel(c, page = 0, stage = c.readiness.stage)
                     }
                 }
             } else {
                 ScrollColumn(Modifier.fillMaxSize()) {
                     BatchPanel(c, Modifier.fillMaxWidth().height(340.dp))
                     ImportPanel(c)
-                    PreviewPanel(c, page = 0)
+                    PreviewPanel(c, page = 0, stage = c.readiness.stage)
                 }
             }
         }
@@ -55,24 +52,19 @@ private fun SourcePanel(c: CamController) {
     val source = state.source
     var draft by remember(source) { mutableStateOf(source) }
     val busy = !c.ready || c.busy || c.closing
+    val totalSourceBytes = remember(state.files) { state.files.sumOf { it.size } }
     Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(36.dp).background(LocalCamColors.current.selected, camShapeMedium),
-                contentAlignment = Alignment.Center,
-            ) {
-                CamIcon("card", Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                Text("素材来源", style = COUITheme.textStyles.bodyM, color = COUITheme.colorScheme.labelPrimary)
-                val totalSourceBytes = remember(state.files) { state.files.sumOf { it.size } }
-                Label(
-                    when {
+                StepTitle(
+                    1,
+                    "素材来源",
+                    c.readiness.stage,
+                    summary = when {
                         state.scanned -> "${state.files.size} 个素材  ·  ${bytes(totalSourceBytes)}"
                         source.isNotBlank() -> source
                         else -> "存储卡、磁盘、文件夹或网络位置"
-                    }
+                    },
                 )
             }
             when {
@@ -154,6 +146,7 @@ private fun BatchPanel(c: CamController, modifier: Modifier) {
         scanning = c.operation == "scan",
         enabled = enabled,
         source = c.state.source,
+        stage = c.readiness.stage,
         warnings = c.state.scanWarnings,
         totalSourceCount = sourceFiles.size,
         gapMinutes = c.settings.gapMinutes,
@@ -186,7 +179,7 @@ fun ImportPanel(c: CamController) {
     val insufficient = destination.isNotEmpty() && c.state.selectedCount > 0 &&
         destinationSpaceInsufficient(freeBytes, selectedBytes)
     Panel(Modifier.fillMaxWidth()) {
-        SectionTitle("导入配置")
+        StepTitle(3, "导入配置", c.readiness.stage)
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Field(
@@ -260,13 +253,15 @@ fun ImportPanel(c: CamController) {
 }
 
 @Composable
-fun PreviewPanel(c: CamController, page: Int) {
+fun PreviewPanel(c: CamController, page: Int, stage: Int? = null) {
     val plan = c.plan?.takeUnless { c.settingsDirty || c.selectionPending || c.operation == "scan" || c.operation == "plan" }
     val entries = plan?.entries ?: emptyList()
     LaunchedEffect(plan == null, c.page) { if (c.page == page && plan == null) c.previewDialog = false }
     Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { SectionTitle("目标路径预览") }
+            Column(Modifier.weight(1f)) {
+                if (stage != null) StepTitle(4, "目标路径预览", stage) else SectionTitle("目标路径预览")
+            }
             if (entries.isNotEmpty()) Action("全部路径", compact = true) { c.previewDialog = true }
         }
         Spacer(Modifier.height(10.dp))

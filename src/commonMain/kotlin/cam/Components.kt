@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.triStateToggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -195,6 +196,39 @@ fun Label(text: String, modifier: Modifier = Modifier, color: Color = LocalCamCo
 fun SectionTitle(title: String, summary: String? = null) {
     Text(title, style = COUITheme.textStyles.headlineXS, color = LocalCamColors.current.ink)
     if (summary != null) { Spacer(Modifier.height(4.dp)); Label(summary) }
+}
+
+@Composable
+fun StepTitle(number: Int, title: String, stage: Int, summary: String? = null) {
+    val p = LocalCamColors.current
+    val scheme = COUITheme.colorScheme
+    val done = number - 1 < stage
+    val active = number - 1 == stage
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(22.dp).background(
+                if (done) p.selected else if (active) p.accent else scheme.container8,
+                CircleShape,
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (done) {
+                CamIcon("check", Modifier.size(13.dp), p.accent)
+            } else {
+                Text(
+                    number.toString(),
+                    style = COUITheme.textStyles.caption,
+                    color = if (active) p.onAccent else p.muted,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(title, style = COUITheme.textStyles.headlineXS, color = p.ink)
+    }
+    if (summary != null) {
+        Spacer(Modifier.height(4.dp))
+        Label(summary, Modifier.padding(start = 30.dp))
+    }
 }
 
 @Composable
