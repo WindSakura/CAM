@@ -46,6 +46,8 @@ fun Workspace(c: CamController) {
     }
 }
 
+private const val REFRESH_DRIVES = "\u0000refresh"
+
 @Composable
 private fun SourcePanel(c: CamController) {
     val state = c.state
@@ -68,64 +70,55 @@ private fun SourcePanel(c: CamController) {
                 )
             }
             when {
-                c.operation == "scan" -> {
-                    Badge("扫描中")
-                    Spacer(Modifier.width(8.dp))
-                }
-                state.scanned -> {
-                    Badge("已扫描")
-                    Spacer(Modifier.width(8.dp))
-                }
+                c.operation == "scan" -> Badge("扫描中")
+                state.scanned -> Badge("已扫描")
             }
             if (state.scanned) {
+                Spacer(Modifier.width(8.dp))
                 val drives = state.drives
                 val matchedDrive = drives.firstOrNull { it.path.equals(source, ignoreCase = true) }?.path ?: ""
-                if (drives.isNotEmpty()) {
-                    val driveOptions = buildList {
-                        if (matchedDrive.isEmpty()) add("" to "切换存储卡或磁盘")
-                        drives.forEach { drive ->
-                            val detail = when {
-                                drive.label.isNotBlank() -> "${drive.path} ${drive.label}"
-                                drive.total != null -> "${drive.path} · ${bytes(drive.total)}"
-                                else -> drive.path
-                            }
-                            add(drive.path to detail.trim())
+                val driveOptions = buildList {
+                    if (matchedDrive.isEmpty()) add("" to "切换存储卡或磁盘")
+                    drives.forEach { drive ->
+                        val detail = when {
+                            drive.label.isNotBlank() -> "${drive.path} ${drive.label}"
+                            drive.total != null -> "${drive.path} · ${bytes(drive.total)}"
+                            else -> drive.path
                         }
+                        add(drive.path to detail.trim())
                     }
-                    CamDropdown(
-                        options = driveOptions,
-                        selected = matchedDrive,
-                        enabled = !busy,
-                        modifier = Modifier.width(176.dp),
-                        onSelect = { picked -> if (picked.isNotBlank()) c.scan(picked) },
-                    )
-                    Spacer(Modifier.width(8.dp))
+                    add(REFRESH_DRIVES to if (c.refreshingDrives) "正在刷新列表…" else "刷新列表")
                 }
-                Action("刷新", compact = true, enabled = !busy && !c.refreshingDrives) { c.refreshDrives() }
-                Spacer(Modifier.width(8.dp))
-            }
-            Action("选择素材来源", enabled = !busy, primary = !state.scanned) {
-                c.chooseDirectory(c::scan)
+                CamDropdown(
+                    options = driveOptions,
+                    selected = matchedDrive,
+                    enabled = !busy,
+                    modifier = Modifier.width(200.dp),
+                    onSelect = { picked ->
+                        when (picked) {
+                            REFRESH_DRIVES -> if (!c.refreshingDrives) c.refreshDrives()
+                            "" -> Unit
+                            else -> c.scan(picked)
+                        }
+                    },
+                )
             }
         }
         Spacer(Modifier.height(10.dp))
         Row(
             Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(Modifier.weight(1f)) {
-                Label("存储卡、磁盘或网络路径")
-                Spacer(Modifier.height(6.dp))
-                CamTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    modifier = Modifier.fillMaxWidth().testTag("source-path"),
-                    enabled = !busy,
-                    label = if (c.isMacOs) "/Volumes/存储卡 或 本地文件夹路径" else "例如 D:\\拍摄素材 或 \\\\服务器\\共享",
-                    showClearButton = true,
-                )
-            }
+            CamTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f).testTag("source-path"),
+                enabled = !busy,
+                label = if (c.isMacOs) "/Volumes/存储卡 或 本地文件夹路径" else "例如 D:\\拍摄素材 或 \\\\服务器\\共享",
+                showClearButton = true,
+            )
+            Action("浏览…", enabled = !busy, primary = !state.scanned) { c.chooseDirectory(c::scan) }
             Action("扫描", enabled = !busy && draft.isNotBlank()) { c.scan(draft) }
         }
     }

@@ -305,7 +305,7 @@ fun MediaBrowser(
                             files.isNotEmpty() -> "修改关键词或清除筛选；已选素材保持不变。"
                             totalSourceCount > 0 -> "在导入配置中勾选需要导入的类别。"
                             scanned -> "检查所选目录，或选择另一张存储卡或磁盘。"
-                            else -> "使用上方路径或选择素材来源。"
+                            else -> "使用上方路径，或点击「浏览…」。"
                         },
                     )
                 }
@@ -385,7 +385,7 @@ private fun SourceChooser(
         }
         Spacer(Modifier.height(8.dp))
         if (drives.isEmpty()) {
-            EmptyContent("未检测到存储卡或磁盘", "可在上方输入路径，或使用「选择素材来源」。")
+            EmptyContent("未检测到存储卡或磁盘", "可在上方输入路径，或点击「浏览…」。")
         } else {
             CardListGroup {
                 drives.forEach { drive ->
