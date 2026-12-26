@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import io.github.suqi8.coui.kmp.basic.Chip
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.CancellationException
@@ -155,7 +156,7 @@ fun HistoryPage(c: CamController) {
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-        BoxWithConstraints(Modifier.widthIn(max = 1180.dp).fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             if (maxWidth >= 900.dp) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     logContent(Modifier.weight(1f).fillMaxHeight())
@@ -294,17 +295,27 @@ private fun LogPanel(
     val cancelRequested = c.state.cancelRequested
     val archiveReady = c.ready && !c.busy && !c.submitting && !c.closing && detail != null && failure == null
     LaunchedEffect(view, selected?.id, filteringUnfinished) { list.scrollToItem(0) }
-    val title = when (view) {
-        HistoryView.SessionLogs -> "本次会话日志"
-        HistoryView.Detail -> if (selected != null) "历史明细 · ${statusLabel(selected.status)}" else "历史明细"
-    }
-    val summary = when (view) {
-        HistoryView.SessionLogs -> "本次运行日志，与历史明细分开复制和导出。"
-        HistoryView.Detail -> selected?.let { it.started.replace('T', ' ').take(19) }
-    }
     Panel(modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { SectionTitle(title, summary) }
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Chip(
+                    selected = view == HistoryView.SessionLogs,
+                    onClick = { onViewChange(HistoryView.SessionLogs) },
+                    label = "本次会话日志",
+                    count = session.lines.size.toString(),
+                    colors = camChipColors(view == HistoryView.SessionLogs),
+                )
+                Chip(
+                    selected = view == HistoryView.Detail,
+                    onClick = { onViewChange(HistoryView.Detail) },
+                    label = "历史明细",
+                    colors = camChipColors(view == HistoryView.Detail),
+                )
+            }
             Action("复制日志", enabled = copyable, compact = true, onClick = onCopy)
             Spacer(Modifier.width(8.dp))
             Action("导出日志", enabled = copyable, compact = true, onClick = onExport)
@@ -321,20 +332,9 @@ private fun LogPanel(
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action(
-                "本次会话日志（${session.lines.size}）",
-                primary = view == HistoryView.SessionLogs,
-                compact = true,
-            ) { onViewChange(HistoryView.SessionLogs) }
-            Action(
-                "历史明细",
-                primary = view == HistoryView.Detail,
-                compact = true,
-            ) { onViewChange(HistoryView.Detail) }
-        }
+        Spacer(Modifier.height(8.dp))
         if (view == HistoryView.SessionLogs) {
+            Label("本次运行日志，与历史明细分开复制和导出。")
             Spacer(Modifier.height(12.dp))
             LazyColumn(
                 state = list,
@@ -363,6 +363,17 @@ private fun LogPanel(
                 }
             }
         } else {
+            if (selected != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        statusLabel(selected.status),
+                        style = COUITheme.textStyles.bodyM,
+                        color = LocalCamColors.current.ink,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Label(selected.started.replace('T', ' ').take(19))
+                }
+            }
             LazyColumn(
                 state = list,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
