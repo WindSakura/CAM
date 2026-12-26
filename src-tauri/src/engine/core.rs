@@ -179,10 +179,32 @@ fn infer_dji_kind(model: &str, upper: &str) -> Option<DjiCameraKind> {
     .iter()
     .any(|keyword| lower.contains(keyword))
         || has_fc_model_code(upper)
+        || is_dji_l_model(upper)
     {
         return Some(DjiCameraKind::Aircraft);
     }
     None
+}
+
+/// DJI OEM model codes embedded in Hasselblad-branded DNGs: `L<digits>D-<digits>C`
+/// (e.g. `L1D-20c` for Mavic 2 Pro, `L2D-20c` for Mavic 3).
+fn is_dji_l_model(upper: &str) -> bool {
+    let Some(rest) = upper.strip_prefix('L') else {
+        return false;
+    };
+    let Some((lens, sensor)) = rest.split_once('D') else {
+        return false;
+    };
+    let Some(sensor) = sensor.strip_prefix('-') else {
+        return false;
+    };
+    let Some(sensor) = sensor.strip_suffix('C') else {
+        return false;
+    };
+    !lens.is_empty()
+        && lens.bytes().all(|b| b.is_ascii_digit())
+        && !sensor.is_empty()
+        && sensor.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// Returns the display label for a Hasselblad model, or `None` when the model is not
@@ -246,6 +268,7 @@ fn classify_camera_model(raw: &str) -> Option<CameraModelInfo> {
         || upper.starts_with("MINI ")
         || upper.starts_with("AIR ")
         || has_fc_model_code(&upper)
+        || is_dji_l_model(&upper)
     {
         CameraBrand::Dji
     } else {
@@ -4211,6 +4234,46 @@ mod tests {
         assert_eq!(
             detected_camera(&[f(None, "DCIM/100HBLAD/Job_0079.fff")]),
             Some("Hasselblad".into())
+        );
+    }
+
+    #[test]
+    fn detected_camera_recognizes_dji_l_series_models() {
+        for raw in ["L1D-20c", "L2D-20c", "l2d-20c"] {
+            let info = classify_camera_model(raw).unwrap_or_else(|| panic!("unclassified: {raw:?}"));
+            assert_eq!(info.brand, CameraBrand::Dji, "brand for {raw:?}");
+            assert_eq!(
+                info.dji_kind,
+                Some(DjiCameraKind::Aircraft),
+                "kind for {raw:?}"
+            );
+            assert_eq!(info.label, "DJI 飞行器", "label for {raw:?}");
+        }
+        assert_eq!(classify_camera_model("L1D-20"), None);
+        assert_eq!(classify_camera_model("L1D-abc"), None);
+        assert_eq!(classify_camera_model("LXD-20c"), None);
+
+        let f = |model: Option<&str>, relative: &str| {
+            let name = relative.rsplit(['/', '\\']).next().unwrap();
+            test_media_file("id", relative, name, "photo", model)
+        };
+        assert_eq!(
+            detected_camera(&[f(Some("L2D-20c"), "DCIM/100MEDIA/DJI_0023.DNG")]),
+            Some("DJI 飞行器".into())
+        );
+        assert_eq!(
+            detected_camera(&[
+                f(Some("L2D-20c"), "DCIM/100MEDIA/DJI_0023.DNG"),
+                f(Some("FC3582"), "DCIM/100MEDIA/DJI_0001.JPG"),
+            ]),
+            Some("DJI 飞行器".into())
+        );
+        assert_eq!(
+            detected_camera(&[
+                f(Some("L2D-20c"), "photos/A.DNG"),
+                f(Some("X2D 100C"), "photos/B.TIF"),
+            ]),
+            None
         );
     }
 }
