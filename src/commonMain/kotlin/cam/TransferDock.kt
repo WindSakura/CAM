@@ -36,10 +36,6 @@ data class TransferDockState(
     val tone: DockTone = DockTone.Neutral,
     val showProgress: Boolean = false,
     val progress: Float? = null,
-    val fileProgress: Float? = null,
-    val fileDetail: String? = null,
-    val totalDetail: String? = null,
-    val speed: String? = null,
     val displayTitle: String = title,
 )
 
@@ -153,8 +149,6 @@ fun transferDockState(
         else -> "来源始终保留 · 同名文件不静默覆盖"
     }
     val live = activity.takeIf { includeProgress }
-    val fileTotal = live?.fileTotal ?: 0L
-    val fileBytes = live?.fileBytes ?: 0L
     val backgroundProgress = if (backingUp || exportingReports) live?.let(::transferProgress) else null
     return TransferDockState(
         title = title,
@@ -190,11 +184,21 @@ fun transferDockState(
             (scanActivity?.index ?: 0) > 0 -> live?.progress?.toFloat()?.coerceIn(0f, 1f)
             else -> null
         },
-        fileProgress = if (transferring && fileTotal > 0L) (fileBytes.toDouble() / fileTotal).toFloat().coerceIn(0f, 1f) else null,
-        fileDetail = if (transferring && live != null) "当前文件 ${bytes(fileBytes)} / ${bytes(fileTotal)}" else null,
-        totalDetail = if (transferring && live != null) "总体 ${bytes(live.doneBytes)} / ${bytes(live.totalBytes)}" else null,
-        speed = if (transferring && live != null) "${bytes(live.speed)}/s  ·  ${live.index} / ${live.count} 个文件" else null,
     )
+}
+
+private const val LARGE_FILE_BYTES = 64L * 1024 * 1024
+
+internal fun importStats(live: TransferActivity, withFile: Boolean): String = buildString {
+    val pct = (live.progress.coerceIn(0.0, 1.0) * 100).toInt()
+    append("$pct% · ${bytes(live.doneBytes)} / ${bytes(live.totalBytes)} · ${bytes(live.speed)}/s · ${live.index} / ${live.count} 个文件")
+    if (withFile) {
+        if (live.fileTotal >= LARGE_FILE_BYTES) {
+            append(" · 当前文件 ${bytes(live.fileBytes)} / ${bytes(live.fileTotal)}")
+        }
+        val name = live.current.substringAfterLast('/').substringAfterLast('\\')
+        if (name.isNotEmpty()) append(" · $name")
+    }
 }
 
 private fun transferProgress(activity: TransferActivity): Float? {
@@ -245,7 +249,7 @@ fun TransferDock(c: CamController) {
     }
     if (c.page != 0) {
         if (c.operation.isNotEmpty() || !c.backgroundOperation.isNullOrEmpty() || c.submitting || c.closing || c.report != null) {
-            CompactTransferDock(state, c.reduceMotion, onReturnImport = { c.navigate(0) }) { DockProgress(c) }
+            CompactTransferDock(state, c.reduceMotion, onReturnImport = { c.navigate(0) }) { CompactDockProgress(c) }
         }
     } else {
         ImportHeaderDock(c, state, enabled, onAction)
@@ -276,35 +280,41 @@ private fun ImportHeaderDock(c: CamController, state: TransferDockState, enabled
 @Composable
 private fun ImportStatusHeader(c: CamController, state: TransferDockState, enabled: Boolean, onAction: (DockAction) -> Unit) {
     val scheme = COUITheme.colorScheme
-    val showCancel = state.action == DockAction.Cancel && enabled
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                Text(
-                    state.displayTitle,
-                    modifier = Modifier.fillMaxWidth(),
-                    style = COUITheme.textStyles.bodyM,
-                    color = scheme.labelPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                )
-                Text(
-                    state.summary,
-                    modifier = Modifier.fillMaxWidth(),
-                    style = COUITheme.textStyles.description,
-                    color = LocalCamColors.current.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                )
-            }
-            if (showCancel) {
-                Spacer(Modifier.width(12.dp))
-                Action(state.actionLabel, onClick = { onAction(DockAction.Cancel) })
-            }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            Text(
+                state.displayTitle,
+                modifier = Modifier.fillMaxWidth(),
+                style = COUITheme.textStyles.bodyM,
+                color = scheme.labelPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+            )
+            DockDetail(c, state)
         }
-        if (state.showProgress) DockProgress(c)
+        if (state.action == DockAction.Cancel) {
+            Spacer(Modifier.width(12.dp))
+            Action(state.actionLabel, enabled = enabled, onClick = { onAction(DockAction.Cancel) })
+        }
+    }
+}
+
+@Composable
+private fun DockDetail(c: CamController, state: TransferDockState) {
+    val live = c.activity?.takeIf { c.transferring && it.kind == "import" }
+    Text(
+        if (live != null) importStats(live, withFile = true) else state.summary,
+        modifier = Modifier.fillMaxWidth(),
+        style = COUITheme.textStyles.description,
+        color = LocalCamColors.current.muted,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.End,
+    )
+    if (state.showProgress) {
+        Spacer(Modifier.height(6.dp))
+        DockProgressBar(c)
     }
 }
 
@@ -477,9 +487,8 @@ private fun CompactTransferDock(
 
 
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DockProgress(c: CamController) {
+private fun DockProgressBar(c: CamController) {
     val live = c.activity
     val importing = c.transferring
     val background = c.operation == "backup" || c.operation == "reports"
@@ -488,21 +497,28 @@ private fun DockProgress(c: CamController) {
         background -> live?.let(::transferProgress)
         else -> live?.takeIf { it.index > 0 }?.progress?.toFloat()?.coerceIn(0f, 1f)
     }
-    Column(Modifier.fillMaxWidth().testTag("dock-progress").padding(top = 12.dp)) {
-        LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth(), height = 5.dp)
-        if (importing && live != null) {
-            Spacer(Modifier.height(6.dp))
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Label("总体 ${bytes(live.doneBytes)} / ${bytes(live.totalBytes)}  ·  ${((progress ?: 0f) * 100).toInt()}%")
-                Label("${bytes(live.speed)}/s  ·  ${live.index} / ${live.count} 个文件")
-            }
-            if (live.fileTotal > 0) {
-                Spacer(Modifier.height(8.dp))
-                val fileProgress = (live.fileBytes.toDouble() / live.fileTotal).toFloat().coerceIn(0f, 1f)
-                LinearProgressIndicator(progress = fileProgress, modifier = Modifier.fillMaxWidth(), height = 3.dp)
-                Spacer(Modifier.height(5.dp))
-                Label("当前文件 ${bytes(live.fileBytes)} / ${bytes(live.fileTotal)}")
-            }
+    LinearProgressIndicator(
+        progress = progress,
+        modifier = Modifier.fillMaxWidth().testTag("dock-progress"),
+        height = 4.dp,
+    )
+}
+
+@Composable
+private fun CompactDockProgress(c: CamController) {
+    val live = c.activity?.takeIf { c.transferring && it.kind == "import" }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        DockProgressBar(c)
+        if (live != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                importStats(live, withFile = false),
+                modifier = Modifier.fillMaxWidth(),
+                style = COUITheme.textStyles.description,
+                color = LocalCamColors.current.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
