@@ -90,6 +90,7 @@ enum CameraBrand {
     Dji,
     GoPro,
     Insta360,
+    Hasselblad,
 }
 
 impl CameraBrand {
@@ -100,6 +101,7 @@ impl CameraBrand {
             Self::Dji => "DJI",
             Self::GoPro => "GoPro",
             Self::Insta360 => "Insta360",
+            Self::Hasselblad => "Hasselblad",
         }
     }
 }
@@ -183,6 +185,29 @@ fn infer_dji_kind(model: &str, upper: &str) -> Option<DjiCameraKind> {
     None
 }
 
+/// Returns the display label for a Hasselblad model, or `None` when the model is not
+/// Hasselblad. The model is truncated at the first `/` (e.g. `CFV 100C/Electronic Shutter`
+/// -> `CFV 100C`; `/Flash Sync` -> empty -> `None`).
+fn hasselblad_model_label(model: &str) -> Option<String> {
+    let truncated = model.split('/').next().unwrap_or("").trim();
+    if truncated.is_empty() {
+        return None;
+    }
+    let upper = truncated.to_ascii_uppercase();
+    let is_hasselblad = upper.contains("HASSELBLAD")
+        || ["X1D", "X2D", "907X", "CFV", "H3D", "H4D", "H5D", "H6D"]
+            .iter()
+            .any(|prefix| upper.starts_with(prefix));
+    if !is_hasselblad {
+        return None;
+    }
+    if upper.contains("HASSELBLAD") {
+        Some(truncated.to_string())
+    } else {
+        Some(format!("Hasselblad {truncated}"))
+    }
+}
+
 fn classify_camera_model(raw: &str) -> Option<CameraModelInfo> {
     let model = raw.trim();
     if model.is_empty() {
@@ -224,7 +249,8 @@ fn classify_camera_model(raw: &str) -> Option<CameraModelInfo> {
     {
         CameraBrand::Dji
     } else {
-        return None;
+        // Last resort, so existing brands keep priority; the label below rejects non-Hasselblad models.
+        CameraBrand::Hasselblad
     };
     let dji_kind = if brand == CameraBrand::Dji {
         infer_dji_kind(model, &upper)
@@ -264,6 +290,7 @@ fn classify_camera_model(raw: &str) -> Option<CameraModelInfo> {
             Some(kind) => format!("DJI {}", kind.label()),
             None => "DJI".to_string(),
         },
+        CameraBrand::Hasselblad => hasselblad_model_label(model)?,
     };
     Some(CameraModelInfo {
         brand,
@@ -314,6 +341,10 @@ fn path_camera_brands(file: &MediaFile) -> Vec<CameraBrand> {
         "GPR" | "360" => add(CameraBrand::GoPro),
         "CR2" | "CR3" | "CRW" | "CRM" => add(CameraBrand::Canon),
         "ARW" | "SR2" | "SRF" => add(CameraBrand::Sony),
+        // Hasselblad 3FR/FFF files carry no camera-brand hints in path or name;
+        // skip the heuristics so directory/name prefixes (e.g. 100MSDCF, DSC)
+        // cannot contradict the extension.
+        "3FR" | "FFF" => return vec![CameraBrand::Hasselblad],
         _ => {}
     }
     if let Some(dirs) = segments.get(..segments.len().saturating_sub(1)) {
@@ -4094,6 +4125,92 @@ mod tests {
                 f(None, "DCIM/100GOPRO/GOPR0001.MP4"),
             ]),
             None
+        );
+    }
+
+    #[test]
+    fn detected_camera_recognizes_hasselblad_models() {
+        let cases = [
+            ("X2D 100C", "Hasselblad X2D 100C"),
+            ("Hasselblad X2D 100C", "Hasselblad X2D 100C"),
+            ("X1D", "Hasselblad X1D"),
+            ("Hasselblad X1D", "Hasselblad X1D"),
+            ("X1D II 50C", "Hasselblad X1D II 50C"),
+            ("Hasselblad X1DM2-50c", "Hasselblad X1DM2-50c"),
+            ("CFV 100C/Electronic Shutter", "Hasselblad CFV 100C"),
+            (" CFV-50c/Flash Sync", "Hasselblad CFV-50c"),
+            ("Hasselblad CFV-50c", "Hasselblad CFV-50c"),
+            ("Hasselblad H3D", "Hasselblad H3D"),
+            ("Hasselblad H5D-50c", "Hasselblad H5D-50c"),
+            ("Hasselblad H6D-100cMS", "Hasselblad H6D-100cMS"),
+            ("Hasselblad 500 mech.", "Hasselblad 500 mech."),
+            ("907X 50C", "Hasselblad 907X 50C"),
+        ];
+        for (raw, label) in cases {
+            let info = classify_camera_model(raw).unwrap_or_else(|| panic!("unclassified: {raw:?}"));
+            assert_eq!(info.brand, CameraBrand::Hasselblad, "brand for {raw:?}");
+            assert_eq!(info.dji_kind, None, "kind for {raw:?}");
+            assert_eq!(info.label, label, "label for {raw:?}");
+        }
+        assert_eq!(classify_camera_model(" Flash Sync"), None);
+        assert_eq!(classify_camera_model("/Flash Sync"), None);
+        assert_eq!(
+            classify_camera_model("DJI Mavic 3 Hasselblad").map(|info| info.brand),
+            Some(CameraBrand::Dji)
+        );
+
+        let f = |model: Option<&str>, relative: &str| {
+            let name = relative.rsplit(['/', '\\']).next().unwrap();
+            test_media_file("id", relative, name, "photo", model)
+        };
+        assert_eq!(
+            detected_camera(&[f(Some("X2D 100C"), "DCIM/100HBLAD/B0000079.3FR")]),
+            Some("Hasselblad X2D 100C".into())
+        );
+        assert_eq!(
+            detected_camera(&[
+                f(Some("X2D 100C"), "DCIM/100HBLAD/B0000079.3FR"),
+                f(Some("Hasselblad X2D 100C"), "DCIM/100HBLAD/Job_0079.fff"),
+            ]),
+            Some("Hasselblad X2D 100C".into())
+        );
+        assert_eq!(
+            detected_camera(&[f(None, "DCIM/100HBLAD/B0000079.3FR")]),
+            Some("Hasselblad".into())
+        );
+        assert_eq!(
+            detected_camera(&[
+                f(Some("X1D II 50C"), "DCIM/100HBLAD/B0000079.3FR"),
+                f(Some("Hasselblad X1DM2-50c"), "DCIM/100HBLAD/x1d-II-sample-02.fff"),
+            ]),
+            Some("Hasselblad".into())
+        );
+        assert_eq!(
+            detected_camera(&[
+                f(Some("X2D 100C"), "DCIM/100HBLAD/B0000079.3FR"),
+                f(Some("ILCE-7M4"), "DCIM/100MSDCF/DSC00001.ARW"),
+            ]),
+            None
+        );
+        assert_eq!(
+            detected_camera(&[f(Some(" Flash Sync"), "DCIM/100HBLAD/B0000079.3FR")]),
+            None
+        );
+        // 3FR/FFF path brands are extension-only and ignore conflicting directory/name hints.
+        assert_eq!(
+            detected_camera(&[f(
+                Some("Hasselblad X2D 100C"),
+                "DCIM/100MSDCF/DSC00001.FFF"
+            )]),
+            Some("Hasselblad X2D 100C".into())
+        );
+        assert_eq!(
+            detected_camera(&[f(None, "DCIM/100MSDCF/DSC00001.3FR")]),
+            Some("Hasselblad".into())
+        );
+        assert_eq!(
+            detected_camera(&[f(None, "DCIM/100HBLAD/Job_0079.fff")]),
+            Some("Hasselblad".into())
         );
     }
 }
